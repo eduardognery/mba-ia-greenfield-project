@@ -44,14 +44,17 @@ describe('queueConfig', () => {
   });
 
   it('should reject missing or invalid Redis connection settings', () => {
-    const { error } = mediaEnvValidationSchema.validate({
-      STORAGE_ENDPOINT: 'http://minio:9000',
-      STORAGE_REGION: 'us-east-1',
-      STORAGE_BUCKET: 'videos',
-      STORAGE_ACCESS_KEY: 'local-access-key',
-      STORAGE_SECRET_KEY: 'local-secret-key',
-      REDIS_PORT: 70000,
-    }, { abortEarly: false });
+    const { error } = mediaEnvValidationSchema.validate(
+      {
+        STORAGE_ENDPOINT: 'http://minio:9000',
+        STORAGE_REGION: 'us-east-1',
+        STORAGE_BUCKET: 'videos',
+        STORAGE_ACCESS_KEY: 'local-access-key',
+        STORAGE_SECRET_KEY: 'local-secret-key',
+        REDIS_PORT: 70000,
+      },
+      { abortEarly: false },
+    );
 
     expect(error?.message).toContain('REDIS_HOST');
     expect(error?.message).toContain('REDIS_PORT');

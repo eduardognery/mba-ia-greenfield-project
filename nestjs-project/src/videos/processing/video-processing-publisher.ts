@@ -1,5 +1,10 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { DataSource, IsNull } from 'typeorm';
 import {
@@ -61,24 +66,25 @@ export class VideoProcessingPublisher implements OnModuleInit, OnModuleDestroy {
               await existingJob.remove();
             }
           }
-          await this.queue.add(
-            VIDEO_PROCESSING_REQUESTED,
-            outbox.payload,
-            {
-              jobId,
-              attempts: VIDEO_PROCESSING_MAX_ATTEMPTS,
-              backoff: { type: 'exponential', delay: VIDEO_PROCESSING_BACKOFF_MS },
-              removeOnComplete: true,
-              removeOnFail: false,
+          await this.queue.add(VIDEO_PROCESSING_REQUESTED, outbox.payload, {
+            jobId,
+            attempts: VIDEO_PROCESSING_MAX_ATTEMPTS,
+            backoff: {
+              type: 'exponential',
+              delay: VIDEO_PROCESSING_BACKOFF_MS,
             },
-          );
+            removeOnComplete: true,
+            removeOnFail: false,
+          });
           const result = await repository.update(
             { id: outbox.id, published_at: IsNull() },
             { published_at: new Date() },
           );
           if (result.affected) published += 1;
         } catch {
-          this.logger.warn('Video processing publication is pending reconciliation');
+          this.logger.warn(
+            'Video processing publication is pending reconciliation',
+          );
         }
       }
       return published;

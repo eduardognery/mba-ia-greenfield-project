@@ -1,7 +1,10 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource, EntityManager } from 'typeorm';
-import { VideoProcessingEventsProcessor, VideoProcessingProcessor } from './video-processing.processor';
+import {
+  VideoProcessingEventsProcessor,
+  VideoProcessingProcessor,
+} from './video-processing.processor';
 import { WorkerModule } from './worker.module';
 import {
   VIDEO_PROCESSING_EVENTS_QUEUE,
@@ -25,7 +28,7 @@ describe('WorkerModule', () => {
         entityMetadatas: [],
         getRepository: jest.fn(),
         transaction: jest.fn(),
-        createEntityManager: jest.fn(() => ({} as EntityManager)),
+        createEntityManager: jest.fn(() => ({}) as EntityManager),
       })
       .overrideProvider(getQueueToken(VIDEO_PROCESSING_QUEUE))
       .useValue({ add: jest.fn() })

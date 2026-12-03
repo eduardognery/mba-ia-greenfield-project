@@ -9,6 +9,7 @@ import { VideoProcessingPublisher } from './processing/video-processing-publishe
 import { VIDEO_PROCESSING_QUEUE } from './processing/video-processing.events';
 import { StorageModule } from './storage.module';
 import { VideosController } from './videos.controller';
+import { VideosDeliveryService } from './videos-delivery.service';
 import { VideosService } from './videos.service';
 
 @Module({
@@ -29,7 +30,7 @@ import { VideosService } from './videos.service';
     BullModule.registerQueue({ name: VIDEO_PROCESSING_QUEUE }),
   ],
   controllers: [VideosController],
-  providers: [VideosService, VideoProcessingPublisher],
+  providers: [VideosService, VideosDeliveryService, VideoProcessingPublisher],
   exports: [VideosService],
 })
 export class VideosModule {}

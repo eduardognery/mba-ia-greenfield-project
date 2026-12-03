@@ -38,25 +38,36 @@ export class VideoStorageService {
   ) {}
 
   async initiate(key: string, contentType: string): Promise<string> {
-    const result = await this.s3.send(new CreateMultipartUploadCommand({
-      Bucket: this.config.bucket,
-      Key: key,
-      ContentType: contentType,
-    }));
-    if (!result.UploadId) throw new Error('Storage did not return an upload ID');
+    const result = await this.s3.send(
+      new CreateMultipartUploadCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        ContentType: contentType,
+      }),
+    );
+    if (!result.UploadId)
+      throw new Error('Storage did not return an upload ID');
     return result.UploadId;
   }
 
   signPart(key: string, uploadId: string, partNumber: number): Promise<string> {
-    if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > MAX_MULTIPART_PARTS) {
+    if (
+      !Number.isInteger(partNumber) ||
+      partNumber < 1 ||
+      partNumber > MAX_MULTIPART_PARTS
+    ) {
       throw new RangeError('partNumber is outside the supported range');
     }
-    return getSignedUrl(this.s3, new UploadPartCommand({
-      Bucket: this.config.bucket,
-      Key: key,
-      UploadId: uploadId,
-      PartNumber: partNumber,
-    }), { expiresIn: UPLOAD_URL_EXPIRES_IN_SECONDS });
+    return getSignedUrl(
+      this.s3,
+      new UploadPartCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        UploadId: uploadId,
+        PartNumber: partNumber,
+      }),
+      { expiresIn: UPLOAD_URL_EXPIRES_IN_SECONDS },
+    );
   }
 
   async completeIdempotently(
@@ -68,17 +79,21 @@ export class VideoStorageService {
       (left, right) => (left.PartNumber ?? 0) - (right.PartNumber ?? 0),
     );
     try {
-      await this.s3.send(new CompleteMultipartUploadCommand({
-        Bucket: this.config.bucket,
-        Key: key,
-        UploadId: uploadId,
-        MultipartUpload: { Parts: sortedParts },
-      }));
+      await this.s3.send(
+        new CompleteMultipartUploadCommand({
+          Bucket: this.config.bucket,
+          Key: key,
+          UploadId: uploadId,
+          MultipartUpload: { Parts: sortedParts },
+        }),
+      );
     } catch (error) {
       // A successful completion followed by a DB failure leaves no multipart upload to retry.
       // Confirm the object exists before treating the repeated completion as successful.
       try {
-        await this.s3.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }));
+        await this.s3.send(
+          new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+        );
       } catch {
         throw error;
       }
@@ -87,11 +102,13 @@ export class VideoStorageService {
 
   async abort(key: string, uploadId: string): Promise<void> {
     try {
-      await this.s3.send(new AbortMultipartUploadCommand({
-        Bucket: this.config.bucket,
-        Key: key,
-        UploadId: uploadId,
-      }));
+      await this.s3.send(
+        new AbortMultipartUploadCommand({
+          Bucket: this.config.bucket,
+          Key: key,
+          UploadId: uploadId,
+        }),
+      );
     } catch (error) {
       if ((error as { name?: string }).name !== 'NoSuchUpload') throw error;
     }
@@ -99,22 +116,34 @@ export class VideoStorageService {
 
   async objectExists(key: string): Promise<boolean> {
     try {
-      await this.s3.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      await this.s3.send(
+        new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+      );
       return true;
     } catch (error) {
-      if (['NotFound', 'NoSuchKey', '404'].includes((error as { name?: string }).name || '')) {
+      if (
+        ['NotFound', 'NoSuchKey', '404'].includes(
+          (error as { name?: string }).name || '',
+        )
+      ) {
         return false;
       }
       throw error;
     }
   }
 
-  async downloadObjectToFile(key: string, destinationPath: string): Promise<void> {
-    const response = await this.s3.send(new GetObjectCommand({
-      Bucket: this.config.bucket,
-      Key: key,
-    }));
-    if (!response.Body) throw new Error('Storage returned an empty object body');
+  async downloadObjectToFile(
+    key: string,
+    destinationPath: string,
+  ): Promise<void> {
+    const response = await this.s3.send(
+      new GetObjectCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+      }),
+    );
+    if (!response.Body)
+      throw new Error('Storage returned an empty object body');
     await pipeline(
       response.Body as NodeJS.ReadableStream,
       createWriteStream(destinationPath, { flags: 'w' }),
@@ -127,12 +156,14 @@ export class VideoStorageService {
     contentType: string,
   ): Promise<void> {
     const file = await stat(sourcePath);
-    await this.s3.send(new PutObjectCommand({
-      Bucket: this.config.bucket,
-      Key: key,
-      Body: createReadStream(sourcePath),
-      ContentLength: file.size,
-      ContentType: contentType,
-    }));
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        Body: createReadStream(sourcePath),
+        ContentLength: file.size,
+        ContentType: contentType,
+      }),
+    );
   }
 }

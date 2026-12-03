@@ -30,14 +30,30 @@ describe('VideoProcessorService', () => {
   let uploadedThumbnail: Buffer | undefined;
 
   beforeAll(async () => {
-    fixtureDirectory = await mkdtemp(join(tmpdir(), 'streamtube-ffmpeg-fixture-'));
+    fixtureDirectory = await mkdtemp(
+      join(tmpdir(), 'streamtube-ffmpeg-fixture-'),
+    );
     fixturePath = join(fixtureDirectory, 'sample.mp4');
-    await execFileAsync(workerSettings.ffmpegPath, [
-      '-hide_banner', '-loglevel', 'error',
-      '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=10',
-      '-t', '1', '-c:v', 'mpeg4', '-pix_fmt', 'yuv420p',
-      fixturePath,
-    ], { timeout: workerSettings.processingTimeoutMs });
+    await execFileAsync(
+      workerSettings.ffmpegPath,
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=size=160x120:rate=10',
+        '-t',
+        '1',
+        '-c:v',
+        'mpeg4',
+        '-pix_fmt',
+        'yuv420p',
+        fixturePath,
+      ],
+      { timeout: workerSettings.processingTimeoutMs },
+    );
   });
 
   beforeEach(async () => {
@@ -48,9 +64,11 @@ describe('VideoProcessorService', () => {
     });
     uploadedThumbnail = undefined;
     storage = {
-      downloadObjectToFile: jest.fn(async (_key: string, destination: string) => {
-        await copyFile(fixturePath, destination);
-      }),
+      downloadObjectToFile: jest.fn(
+        async (_key: string, destination: string) => {
+          await copyFile(fixturePath, destination);
+        },
+      ),
       uploadFileAsObject: jest.fn(async (_key: string, source: string) => {
         uploadedThumbnail = await readFile(source);
       }),
@@ -97,7 +115,9 @@ describe('VideoProcessorService', () => {
       expect.stringContaining('thumbnail.jpg'),
       'image/jpeg',
     );
-    expect(uploadedThumbnail?.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    expect(uploadedThumbnail?.subarray(0, 2)).toEqual(
+      Buffer.from([0xff, 0xd8]),
+    );
   });
 
   it('should skip duplicate delivery when the video is no longer processable', async () => {

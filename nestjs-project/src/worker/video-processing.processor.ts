@@ -96,7 +96,9 @@ export class VideoProcessingEventsProcessor extends WorkerHost {
     job: Job<VideoProcessingCompletedEvent | VideoProcessingFailedEvent>,
   ): Promise<void> {
     if (job.name === VIDEO_PROCESSING_COMPLETED) {
-      await this.state.consumeCompleted(job.data as VideoProcessingCompletedEvent);
+      await this.state.consumeCompleted(
+        job.data as VideoProcessingCompletedEvent,
+      );
       return;
     }
     if (job.name === VIDEO_PROCESSING_FAILED) {

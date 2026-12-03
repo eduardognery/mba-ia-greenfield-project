@@ -31,15 +31,33 @@ describe('Video upload API (e2e)', () => {
   let send: jest.Mock;
   let throttlerStorage: ThrottlerStorageService;
 
+  interface VideoUploadHttpResponse {
+    id?: string;
+    status?: string;
+    error?: string;
+    parts?: Array<{
+      partNumber: number;
+      uploadUrl: string;
+      expiresAt: string;
+    }>;
+  }
+
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }));
-    app.useGlobalFilters(new DomainExceptionFilter(), new ValidationExceptionFilter());
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    app.useGlobalFilters(
+      new DomainExceptionFilter(),
+      new ValidationExceptionFilter(),
+    );
     await app.init();
     dataSource = moduleFixture.get(DataSource);
     users = dataSource.getRepository(User);
@@ -48,7 +66,8 @@ describe('Video upload API (e2e)', () => {
     jwt = moduleFixture.get(JwtService);
     s3 = moduleFixture.get(S3Client);
     send = jest.spyOn(s3, 'send') as unknown as jest.Mock;
-    throttlerStorage = moduleFixture.get<ThrottlerStorageService>(ThrottlerStorage);
+    throttlerStorage =
+      moduleFixture.get<ThrottlerStorageService>(ThrottlerStorage);
   });
 
   afterAll(async () => {
@@ -70,14 +89,22 @@ describe('Video upload API (e2e)', () => {
       if (command instanceof CompleteMultipartUploadCommand) {
         return Promise.resolve({ Location: 'http://minio.test/object' });
       }
-      if (command instanceof HeadObjectCommand) return Promise.resolve({ ContentLength: 4 });
+      if (command instanceof HeadObjectCommand)
+        return Promise.resolve({ ContentLength: 4 });
       return Promise.resolve({});
     });
   });
 
-  async function createUser(email: string): Promise<{ id: string; token: string }> {
-    const user = await users.save(users.create({ email, password: 'hash', is_confirmed: true }));
-    return { id: user.id, token: await jwt.signAsync({ sub: user.id, email: user.email }) };
+  async function createUser(
+    email: string,
+  ): Promise<{ id: string; token: string }> {
+    const user = await users.save(
+      users.create({ email, password: 'hash', is_confirmed: true }),
+    );
+    return {
+      id: user.id,
+      token: await jwt.signAsync({ sub: user.id, email: user.email }),
+    };
   }
 
   async function createUpload(token: string): Promise<string> {
@@ -86,28 +113,46 @@ describe('Video upload API (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ fileName: 'clip.mp4', contentType: 'video/mp4', fileSize: 4 })
       .expect(201);
-    return response.body.id as string;
+    const body = response.body as unknown as VideoUploadHttpResponse;
+    if (!body.id) throw new Error('Video upload response did not include an id');
+    return body.id;
   }
 
   it('requires authentication and rejects invalid upload metadata before storage', async () => {
     const user = await createUser('video-upload-auth@example.com');
     const unknownId = '00000000-0000-4000-8000-000000000099';
-    await request(app.getHttpServer()).post('/videos')
+    await request(app.getHttpServer())
+      .post('/videos')
       .send({ fileName: 'clip.mp4', contentType: 'video/mp4', fileSize: 4 })
       .expect(401);
-    await request(app.getHttpServer()).post(`/videos/${unknownId}/upload-parts`)
-      .send({ partNumbers: [1] }).expect(401);
-    await request(app.getHttpServer()).post(`/videos/${unknownId}/complete-upload`)
-      .send({ parts: [{ partNumber: 1, etag: '"part"' }] }).expect(401);
-    await request(app.getHttpServer()).post(`/videos/${unknownId}/retry-processing`)
+    await request(app.getHttpServer())
+      .post(`/videos/${unknownId}/upload-parts`)
+      .send({ partNumbers: [1] })
       .expect(401);
-    await request(app.getHttpServer()).post('/videos')
+    await request(app.getHttpServer())
+      .post(`/videos/${unknownId}/complete-upload`)
+      .send({ parts: [{ partNumber: 1, etag: '"part"' }] })
+      .expect(401);
+    await request(app.getHttpServer())
+      .post(`/videos/${unknownId}/retry-processing`)
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/videos')
       .set('Authorization', `Bearer ${user.token}`)
-      .send({ fileName: 'clip.exe', contentType: 'application/octet-stream', fileSize: 4 })
+      .send({
+        fileName: 'clip.exe',
+        contentType: 'application/octet-stream',
+        fileSize: 4,
+      })
       .expect(400);
-    await request(app.getHttpServer()).post('/videos')
+    await request(app.getHttpServer())
+      .post('/videos')
       .set('Authorization', `Bearer ${user.token}`)
-      .send({ fileName: 'too-large.mp4', contentType: 'video/mp4', fileSize: 10 * 1024 * 1024 * 1024 + 1 })
+      .send({
+        fileName: 'too-large.mp4',
+        contentType: 'video/mp4',
+        fileSize: 10 * 1024 * 1024 * 1024 + 1,
+      })
       .expect(400);
     expect(send).not.toHaveBeenCalled();
   });
@@ -120,15 +165,18 @@ describe('Video upload API (e2e)', () => {
     const created = await videos.findOneByOrFail({ id: videoId });
     expect(created.status).toBe(VideoStatus.UPLOADING);
     expect(created.owner_id).toBe(owner.id);
-    expect(created.original_object_key).toMatch(/^private\/[0-9a-f-]+\/original$/);
+    expect(created.original_object_key).toMatch(
+      /^private\/[0-9a-f-]+\/original$/,
+    );
 
     const signed = await request(app.getHttpServer())
       .post(`/videos/${videoId}/upload-parts`)
       .set('Authorization', `Bearer ${owner.token}`)
       .send({ partNumbers: [1] })
       .expect(200);
-    expect(signed.body.parts).toHaveLength(1);
-    expect(signed.body.parts[0]).toMatchObject({
+    const signedBody = signed.body as unknown as VideoUploadHttpResponse;
+    expect(signedBody.parts).toHaveLength(1);
+    expect(signedBody.parts![0]).toMatchObject({
       partNumber: 1,
       uploadUrl: expect.stringContaining('X-Amz-Signature='),
     });
@@ -143,7 +191,9 @@ describe('Video upload API (e2e)', () => {
       .set('Authorization', `Bearer ${other.token}`)
       .send({ partNumbers: [1] })
       .expect(403);
-    expect(forbidden.body.error).toBe('VIDEO_FORBIDDEN');
+    expect(
+      (forbidden.body as unknown as VideoUploadHttpResponse).error,
+    ).toBe('VIDEO_FORBIDDEN');
   });
 
   it('completes once, queues the video, and creates one outbox event', async () => {
@@ -157,23 +207,30 @@ describe('Video upload API (e2e)', () => {
       .set('Authorization', `Bearer ${other.token}`)
       .send(manifest)
       .expect(403);
-    expect(forbidden.body.error).toBe('VIDEO_FORBIDDEN');
+    expect(
+      (forbidden.body as unknown as VideoUploadHttpResponse).error,
+    ).toBe('VIDEO_FORBIDDEN');
 
     const completed = await request(app.getHttpServer())
       .post(`/videos/${videoId}/complete-upload`)
       .set('Authorization', `Bearer ${owner.token}`)
       .send(manifest)
       .expect(202);
-    expect(completed.body).toEqual({ id: videoId, status: 'queued' });
+    expect(completed.body as unknown as VideoUploadHttpResponse).toEqual({
+      id: videoId,
+      status: 'queued',
+    });
 
     const repeated = await request(app.getHttpServer())
       .post(`/videos/${videoId}/complete-upload`)
       .set('Authorization', `Bearer ${owner.token}`)
       .send(manifest)
       .expect(202);
-    expect(repeated.body.status).toBe('queued');
+    expect((repeated.body as unknown as VideoUploadHttpResponse).status).toBe(
+      'queued',
+    );
     expect(await outbox.countBy({ video_id: videoId })).toBe(1);
-    expect((send.mock.calls[0][0] as CreateMultipartUploadCommand)).toBeInstanceOf(CreateMultipartUploadCommand);
+    expect(send).toHaveBeenCalledWith(expect.any(CreateMultipartUploadCommand));
   });
 
   it('maps rejected manifests and unknown video identifiers to their contract errors', async () => {
@@ -181,10 +238,14 @@ describe('Video upload API (e2e)', () => {
     const videoId = await createUpload(owner.token);
     send.mockImplementation((command: unknown) => {
       if (command instanceof CompleteMultipartUploadCommand) {
-        return Promise.reject(Object.assign(new Error('Invalid part'), { name: 'InvalidPart' }));
+        return Promise.reject(
+          Object.assign(new Error('Invalid part'), { name: 'InvalidPart' }),
+        );
       }
       if (command instanceof HeadObjectCommand) {
-        return Promise.reject(Object.assign(new Error('Not found'), { name: 'NotFound' }));
+        return Promise.reject(
+          Object.assign(new Error('Not found'), { name: 'NotFound' }),
+        );
       }
       return Promise.resolve({ UploadId: 'test-upload-id' });
     });
@@ -193,53 +254,70 @@ describe('Video upload API (e2e)', () => {
       .set('Authorization', `Bearer ${owner.token}`)
       .send({ parts: [{ partNumber: 1, etag: '"missing-part"' }] })
       .expect(422);
-    expect(incomplete.body.error).toBe('UPLOAD_INCOMPLETE');
+    expect(
+      (incomplete.body as unknown as VideoUploadHttpResponse).error,
+    ).toBe('UPLOAD_INCOMPLETE');
 
     const missing = await request(app.getHttpServer())
       .post('/videos/00000000-0000-4000-8000-000000000099/upload-parts')
       .set('Authorization', `Bearer ${owner.token}`)
       .send({ partNumbers: [1] })
       .expect(404);
-    expect(missing.body.error).toBe('VIDEO_NOT_FOUND');
+    expect(
+      (missing.body as unknown as VideoUploadHttpResponse).error,
+    ).toBe('VIDEO_NOT_FOUND');
     const missingRetry = await request(app.getHttpServer())
       .post('/videos/00000000-0000-4000-8000-000000000099/retry-processing')
       .set('Authorization', `Bearer ${owner.token}`)
       .expect(404);
-    expect(missingRetry.body.error).toBe('VIDEO_NOT_FOUND');
+    expect(
+      (missingRetry.body as unknown as VideoUploadHttpResponse).error,
+    ).toBe('VIDEO_NOT_FOUND');
   });
 
   it('retries failed videos only when the caller owns a retained source object', async () => {
     const owner = await createUser('video-upload-retry@example.com');
     const other = await createUser('video-upload-retry-other@example.com');
-    const failed = await videos.save(videos.create({
-      owner_id: owner.id,
-      status: VideoStatus.FAILED,
-      original_object_key: 'private/retained/source',
-      file_size: '4',
-    }));
+    const failed = await videos.save(
+      videos.create({
+        owner_id: owner.id,
+        status: VideoStatus.FAILED,
+        original_object_key: 'private/retained/source',
+        file_size: '4',
+      }),
+    );
     const retried = await request(app.getHttpServer())
       .post(`/videos/${failed.id}/retry-processing`)
       .set('Authorization', `Bearer ${owner.token}`)
       .expect(202);
-    expect(retried.body).toEqual({ id: failed.id, status: 'queued' });
+    expect(retried.body as unknown as VideoUploadHttpResponse).toEqual({
+      id: failed.id,
+      status: 'queued',
+    });
     expect(await outbox.countBy({ video_id: failed.id })).toBe(1);
 
     const forbidden = await request(app.getHttpServer())
       .post(`/videos/${failed.id}/retry-processing`)
       .set('Authorization', `Bearer ${other.token}`)
       .expect(403);
-    expect(forbidden.body.error).toBe('VIDEO_FORBIDDEN');
+    expect(
+      (forbidden.body as unknown as VideoUploadHttpResponse).error,
+    ).toBe('VIDEO_FORBIDDEN');
 
-    const notFailed = await videos.save(videos.create({
-      owner_id: owner.id,
-      status: VideoStatus.UPLOADING,
-      original_object_key: 'private/uploading/source',
-      file_size: '4',
-    }));
+    const notFailed = await videos.save(
+      videos.create({
+        owner_id: owner.id,
+        status: VideoStatus.UPLOADING,
+        original_object_key: 'private/uploading/source',
+        file_size: '4',
+      }),
+    );
     const notRetryable = await request(app.getHttpServer())
       .post(`/videos/${notFailed.id}/retry-processing`)
       .set('Authorization', `Bearer ${owner.token}`)
       .expect(409);
-    expect(notRetryable.body.error).toBe('VIDEO_NOT_RETRYABLE');
+    expect(
+      (notRetryable.body as unknown as VideoUploadHttpResponse).error,
+    ).toBe('VIDEO_NOT_RETRYABLE');
   });
 });

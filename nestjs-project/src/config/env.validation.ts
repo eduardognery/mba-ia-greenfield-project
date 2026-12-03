@@ -29,6 +29,7 @@ export const mediaEnvValidationSchema = Joi.object({
     .required(),
   STORAGE_REGION: Joi.string().trim().min(1).required(),
   STORAGE_BUCKET: Joi.string().trim().min(1).required(),
+  STORAGE_CORS_ALLOWED_ORIGIN: Joi.string().trim().min(1).default('*'),
   STORAGE_ACCESS_KEY: Joi.string().trim().min(1).required(),
   STORAGE_SECRET_KEY: Joi.string().min(1).required(),
   REDIS_HOST: Joi.string().hostname().required(),
@@ -43,7 +44,10 @@ export const workerEnvValidationSchema = mediaEnvValidationSchema.concat(
     DB_PASSWORD: Joi.string().required(),
     DB_NAME: Joi.string().required(),
     VIDEO_WORKER_CONCURRENCY: Joi.number().integer().min(1).default(1),
-    VIDEO_PROCESSING_TIMEOUT_MS: Joi.number().integer().min(1000).default(600000),
+    VIDEO_PROCESSING_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(1000)
+      .default(600000),
     VIDEO_PROCESSING_LOCK_DURATION_MS: Joi.number()
       .integer()
       .min(Joi.ref('VIDEO_PROCESSING_TIMEOUT_MS'))
@@ -53,5 +57,6 @@ export const workerEnvValidationSchema = mediaEnvValidationSchema.concat(
   }),
 );
 
-export const envValidationSchema =
-  applicationEnvValidationSchema.concat(mediaEnvValidationSchema);
+export const envValidationSchema = applicationEnvValidationSchema.concat(
+  mediaEnvValidationSchema,
+);

@@ -60,26 +60,32 @@ describe('Video processing persistence (integration)', () => {
   });
 
   async function createOwner(): Promise<User> {
-    return users.save(users.create({
-      email: `processing_${randomUUID()}@example.com`,
-      password: 'hashed',
-    }));
+    return users.save(
+      users.create({
+        email: `processing_${randomUUID()}@example.com`,
+        password: 'hashed',
+      }),
+    );
   }
 
   async function createQueuedVideo(): Promise<Video> {
     const owner = await createOwner();
-    const video = await videos.save(videos.create({
-      owner_id: owner.id,
-      status: VideoStatus.QUEUED,
-      original_object_key: `private/${randomUUID()}/original`,
-      file_size: '32',
-    }));
-    await outbox.save(outbox.create({
-      video_id: video.id,
-      event_type: VIDEO_PROCESSING_REQUESTED,
-      payload: { videoId: video.id, objectKey: video.original_object_key },
-      published_at: new Date(),
-    }));
+    const video = await videos.save(
+      videos.create({
+        owner_id: owner.id,
+        status: VideoStatus.QUEUED,
+        original_object_key: `private/${randomUUID()}/original`,
+        file_size: '32',
+      }),
+    );
+    await outbox.save(
+      outbox.create({
+        video_id: video.id,
+        event_type: VIDEO_PROCESSING_REQUESTED,
+        payload: { videoId: video.id, objectKey: video.original_object_key },
+        published_at: new Date(),
+      }),
+    );
     return video;
   }
 
@@ -116,20 +122,26 @@ describe('Video processing persistence (integration)', () => {
   it('should mark only exhausted failures and reset the event when an owner retries', async () => {
     const video = await createQueuedVideo();
     await processingState.beginProcessing(video.id);
-    await processingState.consumeFailed({
-      videoId: video.id,
-      attempt: 2,
-      failureReason: 'private error details',
-    }, 3);
+    await processingState.consumeFailed(
+      {
+        videoId: video.id,
+        attempt: 2,
+        failureReason: 'private error details',
+      },
+      3,
+    );
     expect((await videos.findOneByOrFail({ id: video.id })).status).toBe(
       VideoStatus.PROCESSING,
     );
 
-    await processingState.consumeFailed({
-      videoId: video.id,
-      attempt: 3,
-      failureReason: 'private error details',
-    }, 3);
+    await processingState.consumeFailed(
+      {
+        videoId: video.id,
+        attempt: 3,
+        failureReason: 'private error details',
+      },
+      3,
+    );
     const failed = await videos.findOneByOrFail({ id: video.id });
     expect(failed.status).toBe(VideoStatus.FAILED);
     expect(failed.failure_reason).toBe(SAFE_PROCESSING_FAILURE_REASON);

@@ -107,8 +107,7 @@ describe('VideoProcessingOutbox entity (integration)', () => {
     await outboxRepository.save(createOutbox(unpublishedVideo, null));
     await outboxRepository.save(createOutbox(publishedVideo, new Date()));
 
-    const unpublished =
-      await videosService.findUnpublishedProcessingRequests();
+    const unpublished = await videosService.findUnpublishedProcessingRequests();
 
     expect(unpublished).toHaveLength(1);
     expect(unpublished[0].video_id).toBe(unpublishedVideo.id);
@@ -164,7 +163,9 @@ describe('VideoProcessingOutbox entity (integration)', () => {
 
     await videosService.transitionStatus(video.id, VideoStatus.QUEUED);
 
-    const resetOutbox = await outboxRepository.findOneBy({ video_id: video.id });
+    const resetOutbox = await outboxRepository.findOneBy({
+      video_id: video.id,
+    });
     expect(resetOutbox?.published_at).toBeNull();
   });
 });

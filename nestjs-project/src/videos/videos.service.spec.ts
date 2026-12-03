@@ -26,20 +26,21 @@ describe('VideosService', () => {
     });
     const videoRepository = {
       findOne: jest.fn().mockResolvedValue(videoExists ? video : null),
-      save: jest.fn(async (value: Video) => value),
+      save: jest.fn((value: Video) => Promise.resolve(value)),
     };
     const outboxRepository = {
       findOneBy: jest.fn().mockResolvedValue(null),
       create: jest.fn((value: Partial<VideoProcessingOutbox>) => value),
-      save: jest.fn(async (value: VideoProcessingOutbox) => value),
+      save: jest.fn((value: VideoProcessingOutbox) => Promise.resolve(value)),
     };
     const manager = {
-      getRepository: jest.fn((entity: typeof Video | typeof VideoProcessingOutbox) =>
-        entity === Video ? videoRepository : outboxRepository,
+      getRepository: jest.fn(
+        (entity: typeof Video | typeof VideoProcessingOutbox) =>
+          entity === Video ? videoRepository : outboxRepository,
       ),
     } as unknown as EntityManager;
     const transaction = jest.fn(
-      async (callback: (manager: EntityManager) => Promise<Video>) =>
+      (callback: (manager: EntityManager) => Promise<Video>) =>
         callback(manager),
     );
     const dataSource = { transaction } as unknown as DataSource;
@@ -75,13 +76,8 @@ describe('VideosService', () => {
     [VideoStatus.PROCESSING, VideoStatus.FAILED],
     [VideoStatus.FAILED, VideoStatus.QUEUED],
   ])('should allow transition from %s to %s', async (from, to) => {
-    const {
-      service,
-      video,
-      videoRepository,
-      outboxRepository,
-      transaction,
-    } = await createService(from);
+    const { service, video, videoRepository, outboxRepository, transaction } =
+      await createService(from);
 
     const result = await service.transitionStatus(video.id, to);
 

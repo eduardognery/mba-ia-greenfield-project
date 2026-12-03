@@ -47,9 +47,7 @@ describe('VideosModule', () => {
       S3Client,
     );
     expect(
-      testingModule
-        .select(VideosModule)
-        .get(getQueueToken('video-processing')),
+      testingModule.select(VideosModule).get(getQueueToken('video-processing')),
     ).toBeDefined();
   });
 });

@@ -4,6 +4,8 @@ import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import storageConfig from '../config/storage.config';
 import { Video } from './entities/video.entity';
+import { StorageBucketInitializer } from './storage/storage-bucket-initializer';
+import { VideoDeliveryService } from './storage/video-delivery.service';
 import { VideoStorageService } from './storage/video-storage.service';
 
 @Module({
@@ -24,10 +26,14 @@ import { VideoStorageService } from './storage/video-storage.service';
             secretAccessKey: config.secretAccessKey,
           },
           forcePathStyle: config.forcePathStyle,
+          requestChecksumCalculation: 'WHEN_REQUIRED',
+          responseChecksumValidation: 'WHEN_REQUIRED',
         }),
     },
     VideoStorageService,
+    VideoDeliveryService,
+    StorageBucketInitializer,
   ],
-  exports: [S3Client, VideoStorageService],
+  exports: [S3Client, VideoStorageService, VideoDeliveryService],
 })
 export class StorageModule {}

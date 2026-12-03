@@ -20,10 +20,16 @@ export class VideoProcessingStateService {
         where: { id: videoId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!video || [VideoStatus.READY, VideoStatus.FAILED].includes(video.status)) {
+      if (
+        !video ||
+        [VideoStatus.READY, VideoStatus.FAILED].includes(video.status)
+      ) {
         return null;
       }
-      if (video.status !== VideoStatus.QUEUED && video.status !== VideoStatus.PROCESSING) {
+      if (
+        video.status !== VideoStatus.QUEUED &&
+        video.status !== VideoStatus.PROCESSING
+      ) {
         return null;
       }
       video.status = VideoStatus.PROCESSING;
@@ -34,10 +40,14 @@ export class VideoProcessingStateService {
 
   async consumeCompleted(event: VideoProcessingCompletedEvent): Promise<void> {
     if (
-      !Number.isFinite(event.durationSeconds) || event.durationSeconds <= 0 ||
-      !Number.isInteger(event.width) || event.width < 1 ||
-      !Number.isInteger(event.height) || event.height < 1 ||
-      !event.format.trim() || !event.thumbnailObjectKey.trim()
+      !Number.isFinite(event.durationSeconds) ||
+      event.durationSeconds <= 0 ||
+      !Number.isInteger(event.width) ||
+      event.width < 1 ||
+      !Number.isInteger(event.height) ||
+      event.height < 1 ||
+      !event.format.trim() ||
+      !event.thumbnailObjectKey.trim()
     ) {
       throw new Error('Video processing completion event is invalid');
     }
@@ -51,7 +61,9 @@ export class VideoProcessingStateService {
       if (!video || video.status === VideoStatus.READY) return;
       if (video.status !== VideoStatus.PROCESSING) return;
       if (video.original_object_key !== event.objectKey) {
-        throw new Error('Video processing completion object does not match the video');
+        throw new Error(
+          'Video processing completion object does not match the video',
+        );
       }
 
       video.duration_seconds = String(event.durationSeconds);
@@ -65,7 +77,10 @@ export class VideoProcessingStateService {
     });
   }
 
-  async consumeFailed(event: VideoProcessingFailedEvent, maxAttempts: number): Promise<void> {
+  async consumeFailed(
+    event: VideoProcessingFailedEvent,
+    maxAttempts: number,
+  ): Promise<void> {
     if (event.attempt < maxAttempts) return;
     await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(Video);
@@ -73,10 +88,16 @@ export class VideoProcessingStateService {
         where: { id: event.videoId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!video || [VideoStatus.READY, VideoStatus.FAILED].includes(video.status)) {
+      if (
+        !video ||
+        [VideoStatus.READY, VideoStatus.FAILED].includes(video.status)
+      ) {
         return;
       }
-      if (video.status !== VideoStatus.PROCESSING && video.status !== VideoStatus.QUEUED) {
+      if (
+        video.status !== VideoStatus.PROCESSING &&
+        video.status !== VideoStatus.QUEUED
+      ) {
         return;
       }
       video.status = VideoStatus.FAILED;

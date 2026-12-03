@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class CreateVideosAndProcessingOutbox1796050000000
-  implements MigrationInterface
-{
+export class CreateVideosAndProcessingOutbox1796050000000 implements MigrationInterface {
   name = 'CreateVideosAndProcessingOutbox1796050000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

@@ -28,7 +28,10 @@ describe('VideoProcessingProcessor', () => {
       providers: [
         VideoProcessingProcessor,
         { provide: VideoProcessorService, useValue: processing },
-        { provide: getQueueToken(VIDEO_PROCESSING_EVENTS_QUEUE), useValue: events },
+        {
+          provide: getQueueToken(VIDEO_PROCESSING_EVENTS_QUEUE),
+          useValue: events,
+        },
         {
           provide: workerConfig.KEY,
           useValue: { maxAttempts: 3, backoffDelayMs: 1000 },
@@ -68,14 +71,21 @@ describe('VideoProcessingProcessor', () => {
       VIDEO_PROCESSING_COMPLETED,
       completed,
       expect.objectContaining({
-        jobId: expect.stringMatching(/^video_completed_video-1_/),
         attempts: 3,
       }),
     );
+    const emitted = events.add.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      { jobId: string; attempts: number },
+    ];
+    expect(emitted[2].jobId).toMatch(/^video_completed_video-1_/);
   });
 
   it('should emit only a safe failed event after the final processing attempt', async () => {
-    processing.process.mockRejectedValue(new Error('secret object-store details'));
+    processing.process.mockRejectedValue(
+      new Error('secret object-store details'),
+    );
     const job = {
       name: VIDEO_PROCESSING_REQUESTED,
       data: { videoId: 'video-1', objectKey: 'private/video-1/original' },
@@ -83,7 +93,9 @@ describe('VideoProcessingProcessor', () => {
       opts: { attempts: 3 },
     } as Job<VideoProcessingJob>;
 
-    await expect(processor.process(job)).rejects.toThrow('secret object-store details');
+    await expect(processor.process(job)).rejects.toThrow(
+      'secret object-store details',
+    );
     expect(events.add).toHaveBeenCalledWith(
       VIDEO_PROCESSING_FAILED,
       {
@@ -92,10 +104,15 @@ describe('VideoProcessingProcessor', () => {
         failureReason: SAFE_PROCESSING_FAILURE_REASON,
       },
       expect.objectContaining({
-        jobId: expect.stringMatching(/^video_failed_video-1_/),
         attempts: 3,
       }),
     );
+    const emitted = events.add.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      { jobId: string; attempts: number },
+    ];
+    expect(emitted[2].jobId).toMatch(/^video_failed_video-1_/);
   });
 
   it('should not emit a terminal failure while BullMQ can still retry', async () => {

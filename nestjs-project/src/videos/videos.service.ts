@@ -38,22 +38,18 @@ export interface UploadPartManifestEntry {
   etag: string;
 }
 
-const allowedTransitions: ReadonlyMap<VideoStatus, ReadonlySet<VideoStatus>> =
-  new Map([
-    [VideoStatus.DRAFT, new Set([VideoStatus.UPLOADING])],
-    [VideoStatus.UPLOADING, new Set([VideoStatus.UPLOADED])],
-    [VideoStatus.UPLOADED, new Set([VideoStatus.QUEUED])],
-    [
-      VideoStatus.QUEUED,
-      new Set([VideoStatus.PROCESSING]),
-    ],
-    [
-      VideoStatus.PROCESSING,
-      new Set([VideoStatus.READY, VideoStatus.FAILED]),
-    ],
-    [VideoStatus.FAILED, new Set([VideoStatus.QUEUED])],
-    [VideoStatus.READY, new Set()],
-  ]);
+const allowedTransitions: ReadonlyMap<
+  VideoStatus,
+  ReadonlySet<VideoStatus>
+> = new Map([
+  [VideoStatus.DRAFT, new Set([VideoStatus.UPLOADING])],
+  [VideoStatus.UPLOADING, new Set([VideoStatus.UPLOADED])],
+  [VideoStatus.UPLOADED, new Set([VideoStatus.QUEUED])],
+  [VideoStatus.QUEUED, new Set([VideoStatus.PROCESSING])],
+  [VideoStatus.PROCESSING, new Set([VideoStatus.READY, VideoStatus.FAILED])],
+  [VideoStatus.FAILED, new Set([VideoStatus.QUEUED])],
+  [VideoStatus.READY, new Set()],
+]);
 
 @Injectable()
 export class VideosService {
@@ -63,18 +59,34 @@ export class VideosService {
   ) {}
 
   async createUpload(ownerId: string, input: CreateVideoUploadInput) {
-    if (!Number.isSafeInteger(input.fileSize) || input.fileSize < 1 || input.fileSize > MAX_VIDEO_SIZE) {
-      throw new InvalidVideoUploadRequestException('fileSize must be between 1 byte and 10GB');
+    if (
+      !Number.isSafeInteger(input.fileSize) ||
+      input.fileSize < 1 ||
+      input.fileSize > MAX_VIDEO_SIZE
+    ) {
+      throw new InvalidVideoUploadRequestException(
+        'fileSize must be between 1 byte and 10GB',
+      );
     }
     if (!input.contentType || !input.fileName) {
-      throw new InvalidVideoUploadRequestException('fileName and contentType are required');
+      throw new InvalidVideoUploadRequestException(
+        'fileName and contentType are required',
+      );
     }
-    if (input.fileName.length > 255 || !/^video\/(mp4|webm|quicktime|x-matroska|mpeg|ogg)$/i.test(input.contentType)) {
-      throw new InvalidVideoUploadRequestException('fileName or contentType is not supported');
+    if (
+      input.fileName.length > 255 ||
+      !/^video\/(mp4|webm|quicktime|x-matroska|mpeg|ogg)$/i.test(
+        input.contentType,
+      )
+    ) {
+      throw new InvalidVideoUploadRequestException(
+        'fileName or contentType is not supported',
+      );
     }
 
     const partCount = Math.ceil(input.fileSize / VIDEO_PART_SIZE);
-    if (partCount > MAX_MULTIPART_PARTS) throw new InvalidVideoUploadRequestException('Too many multipart parts');
+    if (partCount > MAX_MULTIPART_PARTS)
+      throw new InvalidVideoUploadRequestException('Too many multipart parts');
     const objectKey = `private/${randomUUID()}/original`;
     const video = await this.dataSource.getRepository(Video).save(
       this.dataSource.getRepository(Video).create({
@@ -105,7 +117,8 @@ export class VideosService {
         expiresAt: new Date(video.created_at.getTime() + UPLOAD_TTL_MS),
       };
     } catch (error) {
-      if (uploadId) await this.storage.abort(objectKey, uploadId).catch(() => undefined);
+      if (uploadId)
+        await this.storage.abort(objectKey, uploadId).catch(() => undefined);
       await this.dataSource.getRepository(Video).delete(video.id);
       throw error;
     }
@@ -115,30 +128,45 @@ export class VideosService {
     ownerId: string,
     videoId: string,
     partNumbers: number[],
-  ): Promise<{ parts: { partNumber: number; uploadUrl: string; expiresAt: Date }[] }> {
-    const video = await this.dataSource.getRepository(Video).findOneBy({ id: videoId });
+  ): Promise<{
+    parts: { partNumber: number; uploadUrl: string; expiresAt: Date }[];
+  }> {
+    const video = await this.dataSource
+      .getRepository(Video)
+      .findOneBy({ id: videoId });
     if (!video) throw new VideoNotFoundException();
     if (video.owner_id !== ownerId) throw new VideoForbiddenException();
     if (video.status !== VideoStatus.UPLOADING || !video.multipart_upload_id) {
       throw new UploadNotActiveException();
     }
     const count = Math.ceil(Number(video.file_size) / VIDEO_PART_SIZE);
-    if (!partNumbers.length || new Set(partNumbers).size !== partNumbers.length ||
-      partNumbers.some((part) => !Number.isInteger(part) || part < 1 || part > count)) {
-      throw new InvalidVideoUploadRequestException('Invalid or duplicate part number');
+    if (
+      !partNumbers.length ||
+      new Set(partNumbers).size !== partNumbers.length ||
+      partNumbers.some(
+        (part) => !Number.isInteger(part) || part < 1 || part > count,
+      )
+    ) {
+      throw new InvalidVideoUploadRequestException(
+        'Invalid or duplicate part number',
+      );
     }
-    const expiresAt = new Date(Date.now() + UPLOAD_URL_EXPIRES_IN_SECONDS * 1000);
+    const expiresAt = new Date(
+      Date.now() + UPLOAD_URL_EXPIRES_IN_SECONDS * 1000,
+    );
     try {
       return {
-        parts: await Promise.all(partNumbers.map(async (partNumber) => ({
-          partNumber,
-          uploadUrl: await this.storage.signPart(
-            video.original_object_key,
-            video.multipart_upload_id!,
+        parts: await Promise.all(
+          partNumbers.map(async (partNumber) => ({
             partNumber,
-          ),
-          expiresAt,
-        }))),
+            uploadUrl: await this.storage.signPart(
+              video.original_object_key,
+              video.multipart_upload_id!,
+              partNumber,
+            ),
+            expiresAt,
+          })),
+        ),
       };
     } catch {
       throw new StorageUnavailableException();
@@ -150,20 +178,33 @@ export class VideosService {
     videoId: string,
     manifest: UploadPartManifestEntry[],
   ): Promise<Video> {
-    const video = await this.dataSource.getRepository(Video).findOneBy({ id: videoId });
+    const video = await this.dataSource
+      .getRepository(Video)
+      .findOneBy({ id: videoId });
     if (!video) throw new VideoNotFoundException();
     if (video.owner_id !== ownerId) throw new VideoForbiddenException();
     if (video.status === VideoStatus.QUEUED) return video;
     if (video.status !== VideoStatus.UPLOADING || !video.multipart_upload_id) {
       throw new UploadNotActiveException();
     }
-    if (!manifest.length || new Set(manifest.map(({ partNumber }) => partNumber)).size !== manifest.length ||
-      manifest.some(({ partNumber, etag }) => !Number.isInteger(partNumber) || partNumber < 1 || !etag.trim())) {
+    if (
+      !manifest.length ||
+      new Set(manifest.map(({ partNumber }) => partNumber)).size !==
+        manifest.length ||
+      manifest.some(
+        ({ partNumber, etag }) =>
+          !Number.isInteger(partNumber) || partNumber < 1 || !etag.trim(),
+      )
+    ) {
       throw new UploadIncompleteException();
     }
     const expectedCount = Math.ceil(Number(video.file_size) / VIDEO_PART_SIZE);
-    if (manifest.length !== expectedCount || [...manifest].sort((a, b) => a.partNumber - b.partNumber)
-      .some((part, index) => part.partNumber !== index + 1)) {
+    if (
+      manifest.length !== expectedCount ||
+      [...manifest]
+        .sort((a, b) => a.partNumber - b.partNumber)
+        .some((part, index) => part.partNumber !== index + 1)
+    ) {
       throw new UploadIncompleteException();
     }
     const parts = [...manifest]
@@ -178,35 +219,46 @@ export class VideosService {
       );
     } catch (error) {
       const name = (error as { name?: string }).name;
-      if (['InvalidPart', 'InvalidPartOrder', 'NoSuchUpload', 'EntityTooSmall', 'InvalidRequest'].includes(name || '')) {
+      if (
+        [
+          'InvalidPart',
+          'InvalidPartOrder',
+          'NoSuchUpload',
+          'EntityTooSmall',
+          'InvalidRequest',
+        ].includes(name || '')
+      ) {
         throw new UploadIncompleteException();
       }
       throw new StorageUnavailableException();
     }
     try {
       return await this.dataSource.transaction(async (manager) => {
-      const repository = manager.getRepository(Video);
-      const lockedVideo = await repository.findOne({
-        where: { id: videoId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!lockedVideo) throw new VideoNotFoundException();
-      if (lockedVideo.status === VideoStatus.QUEUED) return lockedVideo;
-      if (lockedVideo.status !== VideoStatus.UPLOADING) {
-        throw new UploadNotActiveException();
-      }
-      lockedVideo.status = VideoStatus.UPLOADED;
-      await repository.save(lockedVideo);
-      lockedVideo.status = VideoStatus.QUEUED;
-      const savedVideo = await repository.save(lockedVideo);
-      await this.createOrResetProcessingOutbox(manager, savedVideo);
-      return savedVideo;
+        const repository = manager.getRepository(Video);
+        const lockedVideo = await repository.findOne({
+          where: { id: videoId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!lockedVideo) throw new VideoNotFoundException();
+        if (lockedVideo.status === VideoStatus.QUEUED) return lockedVideo;
+        if (lockedVideo.status !== VideoStatus.UPLOADING) {
+          throw new UploadNotActiveException();
+        }
+        lockedVideo.status = VideoStatus.UPLOADED;
+        await repository.save(lockedVideo);
+        lockedVideo.status = VideoStatus.QUEUED;
+        const savedVideo = await repository.save(lockedVideo);
+        await this.createOrResetProcessingOutbox(manager, savedVideo);
+        return savedVideo;
       });
     } catch (error) {
-      if (error instanceof VideoNotFoundException ||
+      if (
+        error instanceof VideoNotFoundException ||
         error instanceof InvalidVideoStatusTransitionError ||
         error instanceof UploadNotActiveException ||
-        error instanceof QueueUnavailableException) throw error;
+        error instanceof QueueUnavailableException
+      )
+        throw error;
       throw new QueueUnavailableException();
     }
   }
@@ -216,10 +268,13 @@ export class VideosService {
     const existing = await videos.findOneBy({ id: videoId });
     if (!existing) throw new VideoNotFoundException();
     if (existing.owner_id !== ownerId) throw new VideoForbiddenException();
-    if (existing.status !== VideoStatus.FAILED) throw new VideoNotRetryableException();
+    if (existing.status !== VideoStatus.FAILED)
+      throw new VideoNotRetryableException();
     let sourceExists: boolean;
     try {
-      sourceExists = await this.storage.objectExists(existing.original_object_key);
+      sourceExists = await this.storage.objectExists(
+        existing.original_object_key,
+      );
     } catch {
       throw new StorageUnavailableException();
     }
@@ -234,7 +289,8 @@ export class VideosService {
         });
         if (!video) throw new VideoNotFoundException();
         if (video.owner_id !== ownerId) throw new VideoForbiddenException();
-        if (video.status !== VideoStatus.FAILED) throw new VideoNotRetryableException();
+        if (video.status !== VideoStatus.FAILED)
+          throw new VideoNotRetryableException();
         video.status = VideoStatus.QUEUED;
         video.failure_reason = null;
         const saved = await repository.save(video);
@@ -242,9 +298,12 @@ export class VideosService {
         return saved;
       });
     } catch (error) {
-      if (error instanceof VideoNotFoundException ||
+      if (
+        error instanceof VideoNotFoundException ||
         error instanceof VideoForbiddenException ||
-        error instanceof VideoNotRetryableException) throw error;
+        error instanceof VideoNotRetryableException
+      )
+        throw error;
       throw new QueueUnavailableException();
     }
   }
@@ -266,13 +325,23 @@ export class VideosService {
     return removed;
   }
 
-  private async abortAndRemoveUpload(videoId: string, ownerId?: string): Promise<void> {
-    const video = await this.dataSource.getRepository(Video).findOneBy({ id: videoId });
+  private async abortAndRemoveUpload(
+    videoId: string,
+    ownerId?: string,
+  ): Promise<void> {
+    const video = await this.dataSource
+      .getRepository(Video)
+      .findOneBy({ id: videoId });
     if (!video) throw new VideoNotFoundException();
-    if (ownerId && video.owner_id !== ownerId) throw new VideoForbiddenException();
-    if (video.status !== VideoStatus.UPLOADING) throw new UploadNotActiveException();
+    if (ownerId && video.owner_id !== ownerId)
+      throw new VideoForbiddenException();
+    if (video.status !== VideoStatus.UPLOADING)
+      throw new UploadNotActiveException();
     if (video.multipart_upload_id) {
-      await this.storage.abort(video.original_object_key, video.multipart_upload_id);
+      await this.storage.abort(
+        video.original_object_key,
+        video.multipart_upload_id,
+      );
     }
     await this.dataSource.getRepository(Video).delete(video.id);
   }
