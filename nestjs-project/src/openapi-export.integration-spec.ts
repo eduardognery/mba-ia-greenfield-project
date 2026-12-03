@@ -110,43 +110,69 @@ describe('exportSpec (integration)', () => {
     }
   });
 
-  it('exports authenticated video upload contracts with request and response schemas', () => {
+  it('exports protected upload contracts and public delivery contracts', () => {
     const paths = document.paths as Record<
       string,
       Record<string, Record<string, unknown>>
     >;
-    const expected: Array<{ path: string; method: string; status: string }> = [
-      { path: '/videos', method: 'post', status: '201' },
-      { path: '/videos/{videoId}/upload-parts', method: 'post', status: '200' },
+    const expected: Array<{
+      path: string;
+      method: string;
+      status: string;
+      protected: boolean;
+    }> = [
+      { path: '/videos', method: 'post', status: '201', protected: true },
+      {
+        path: '/videos/{videoId}/upload-parts',
+        method: 'post',
+        status: '200',
+        protected: true,
+      },
       {
         path: '/videos/{videoId}/complete-upload',
         method: 'post',
         status: '202',
+        protected: true,
       },
       {
         path: '/videos/{videoId}/retry-processing',
         method: 'post',
         status: '202',
+        protected: true,
       },
-      { path: '/videos/{videoId}/playback-url', method: 'get', status: '200' },
-      { path: '/videos/{videoId}/download-url', method: 'get', status: '200' },
+      {
+        path: '/videos/{videoId}/playback-url',
+        method: 'get',
+        status: '200',
+        protected: false,
+      },
+      {
+        path: '/videos/{videoId}/download-url',
+        method: 'get',
+        status: '200',
+        protected: false,
+      },
     ];
 
-    for (const { path, method, status } of expected) {
+    for (const { path, method, status, protected: requiresAuth } of expected) {
       const operation = paths[path]?.[method];
       expect(operation).toBeDefined();
       expect(operation?.summary).toBeTruthy();
-      expect(operation?.security).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ 'access-token': [] }),
-        ]),
-      );
+      if (requiresAuth) {
+        expect(operation?.security).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ 'access-token': [] }),
+          ]),
+        );
+      } else {
+        expect(operation?.security ?? []).toHaveLength(0);
+      }
       const responses = operation?.responses as Record<
         string,
         Record<string, unknown>
       >;
       expect(responses[status]).toBeDefined();
-      expect(responses['401']).toBeDefined();
+      expect(Boolean(responses['401'])).toBe(requiresAuth);
     }
 
     const schemas = (

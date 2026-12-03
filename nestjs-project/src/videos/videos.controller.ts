@@ -18,6 +18,7 @@ import {
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import { CompleteVideoUploadDto } from './dto/complete-video-upload.dto';
 import { CreateVideoUploadDto } from './dto/create-video-upload.dto';
 import { RequestUploadPartsDto } from './dto/request-upload-parts.dto';
@@ -31,7 +32,6 @@ import { VideoDeliveryResponseDto } from './dto/video-delivery-response.dto';
 import { VideosDeliveryService } from './videos-delivery.service';
 
 @ApiTags('videos')
-@ApiBearerAuth('access-token')
 @Controller('videos')
 export class VideosController {
   constructor(
@@ -40,6 +40,7 @@ export class VideosController {
   ) {}
 
   @Post()
+  @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Start a multipart video upload' })
   @ApiResponse({
     status: 201,
@@ -70,6 +71,7 @@ export class VideosController {
   }
 
   @Post(':videoId/upload-parts')
+  @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request signed URLs for video upload parts' })
   @ApiResponse({
@@ -120,6 +122,7 @@ export class VideosController {
   }
 
   @Post(':videoId/complete-upload')
+  @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Complete a multipart video upload' })
   @ApiResponse({
@@ -176,6 +179,7 @@ export class VideosController {
   }
 
   @Post(':videoId/retry-processing')
+  @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Retry processing a failed video' })
   @ApiResponse({
@@ -217,16 +221,12 @@ export class VideosController {
   }
 
   @Get(':videoId/playback-url')
+  @Public()
   @ApiOperation({ summary: 'Get a signed playback URL for a ready video' })
   @ApiResponse({
     status: 200,
     description: 'Signed playback URL',
     type: VideoDeliveryResponseDto,
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Authentication required',
-    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
   @ApiResponse({
     status: 404,
@@ -245,16 +245,12 @@ export class VideosController {
   }
 
   @Get(':videoId/download-url')
+  @Public()
   @ApiOperation({ summary: 'Get a signed attachment URL for a ready video' })
   @ApiResponse({
     status: 200,
     description: 'Signed download URL',
     type: VideoDeliveryResponseDto,
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Authentication required',
-    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
   @ApiResponse({
     status: 404,

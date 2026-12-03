@@ -16,6 +16,7 @@ import { DomainExceptionFilter } from '../src/common/filters/domain-exception.fi
 import { ValidationExceptionFilter } from '../src/common/filters/validation-exception.filter';
 import { cleanAllTables } from '../src/test/create-test-data-source';
 import { User } from '../src/users/entities/user.entity';
+import { Channel } from '../src/channels/entities/channel.entity';
 import { VideoProcessingOutbox } from '../src/videos/entities/video-processing-outbox.entity';
 import { Video } from '../src/videos/entities/video.entity';
 import { VideoStatus } from '../src/videos/entities/video-status.enum';
@@ -101,6 +102,13 @@ describe('Video upload API (e2e)', () => {
     const user = await users.save(
       users.create({ email, password: 'hash', is_confirmed: true }),
     );
+    await dataSource.getRepository(Channel).save(
+      dataSource.getRepository(Channel).create({
+        name: 'Video test channel',
+        nickname: `video_${user.id.replaceAll('-', '').slice(0, 20)}`,
+        user_id: user.id,
+      }),
+    );
     return {
       id: user.id,
       token: await jwt.signAsync({ sub: user.id, email: user.email }),
@@ -165,7 +173,13 @@ describe('Video upload API (e2e)', () => {
 
     const created = await videos.findOneByOrFail({ id: videoId });
     expect(created.status).toBe(VideoStatus.UPLOADING);
-    expect(created.owner_id).toBe(owner.id);
+    expect(created.channel_id).toBe(
+      (
+        await dataSource
+          .getRepository(Channel)
+          .findOneByOrFail({ user_id: owner.id })
+      ).id,
+    );
     expect(created.original_object_key).toMatch(
       /^private\/[0-9a-f-]+\/original$/,
     );
@@ -183,6 +197,10 @@ describe('Video upload API (e2e)', () => {
         'X-Amz-Signature=',
       ) as unknown as string,
     });
+    expect(new URL(signedBody.parts![0].uploadUrl).host).toBe(
+      new URL(process.env.STORAGE_PUBLIC_ENDPOINT || 'http://localhost:9000')
+        .host,
+    );
 
     await request(app.getHttpServer())
       .post(`/videos/${videoId}/upload-parts`)
@@ -283,7 +301,11 @@ describe('Video upload API (e2e)', () => {
     const other = await createUser('video-upload-retry-other@example.com');
     const failed = await videos.save(
       videos.create({
-        owner_id: owner.id,
+        channel_id: (
+          await dataSource
+            .getRepository(Channel)
+            .findOneByOrFail({ user_id: owner.id })
+        ).id,
         status: VideoStatus.FAILED,
         original_object_key: 'private/retained/source',
         file_size: '4',
@@ -309,7 +331,11 @@ describe('Video upload API (e2e)', () => {
 
     const notFailed = await videos.save(
       videos.create({
-        owner_id: owner.id,
+        channel_id: (
+          await dataSource
+            .getRepository(Channel)
+            .findOneByOrFail({ user_id: owner.id })
+        ).id,
         status: VideoStatus.UPLOADING,
         original_object_key: 'private/uploading/source',
         file_size: '4',

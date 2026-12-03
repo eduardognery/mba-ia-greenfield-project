@@ -31,6 +31,7 @@ const endpoint = process.env.STORAGE_ENDPOINT || 'http://minio:9000';
 const bucket = process.env.STORAGE_BUCKET || 'videos';
 const storageConfiguration = {
   endpoint,
+  publicEndpoint: endpoint,
   region: process.env.STORAGE_REGION || 'us-east-1',
   bucket,
   corsAllowedOrigin: process.env.STORAGE_CORS_ALLOWED_ORIGIN || '*',
@@ -60,7 +61,7 @@ describe('VideoStorageService (integration)', () => {
     await dataSource.initialize();
     videos = dataSource.getRepository(Video);
     users = dataSource.getRepository(User);
-    service = new VideoStorageService(s3, storageConfiguration);
+    service = new VideoStorageService(s3, s3, storageConfiguration);
     videosService = new VideosService(dataSource, service);
     try {
       await s3.send(new CreateBucketCommand({ Bucket: bucket }));
@@ -95,6 +96,13 @@ describe('VideoStorageService (integration)', () => {
       users.create({
         email: `video_upload_${randomUUID()}@example.com`,
         password: 'hashed',
+      }),
+    );
+    await dataSource.getRepository(Channel).save(
+      dataSource.getRepository(Channel).create({
+        name: 'Upload owner',
+        nickname: `upload_${randomUUID()}`,
+        user_id: owner.id,
       }),
     );
     const result = await videosService.createUpload(owner.id, {

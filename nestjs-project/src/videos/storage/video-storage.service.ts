@@ -16,6 +16,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import storageConfig from '../../config/storage.config';
+import { PRESIGNED_S3_CLIENT } from './s3-client.tokens';
 
 export const MAX_VIDEO_SIZE = 10 * 1024 * 1024 * 1024;
 export const VIDEO_PART_SIZE = 64 * 1024 * 1024;
@@ -33,6 +34,8 @@ export interface CompletedVideoPart {
 export class VideoStorageService {
   constructor(
     private readonly s3: S3Client,
+    @Inject(PRESIGNED_S3_CLIENT)
+    private readonly presignedS3: S3Client,
     @Inject(storageConfig.KEY)
     private readonly config: ConfigType<typeof storageConfig>,
   ) {}
@@ -59,7 +62,7 @@ export class VideoStorageService {
       throw new RangeError('partNumber is outside the supported range');
     }
     return getSignedUrl(
-      this.s3,
+      this.presignedS3,
       new UploadPartCommand({
         Bucket: this.config.bucket,
         Key: key,

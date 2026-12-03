@@ -24,12 +24,14 @@ const ALL_ENTITIES = [
 describe('Video entity (integration)', () => {
   let dataSource: DataSource;
   let userRepository: Repository<User>;
+  let channelRepository: Repository<Channel>;
   let videoRepository: Repository<Video>;
 
   beforeAll(async () => {
     dataSource = createTestDataSource(ALL_ENTITIES);
     await dataSource.initialize();
     userRepository = dataSource.getRepository(User);
+    channelRepository = dataSource.getRepository(Channel);
     videoRepository = dataSource.getRepository(Video);
   });
 
@@ -47,17 +49,28 @@ describe('Video entity (integration)', () => {
   });
 
   async function createOwner(): Promise<User> {
-    return userRepository.save(
+    const user = await userRepository.save(
       userRepository.create({
         email: `video_${randomUUID()}@example.com`,
         password: 'hashed',
       }),
     );
+    await channelRepository.save(
+      channelRepository.create({
+        name: 'Video owner',
+        nickname: `video_${randomUUID()}`,
+        user_id: user.id,
+      }),
+    );
+    return user;
   }
 
-  function createVideo(owner_id: string): Video {
+  async function createVideo(userId: string): Promise<Video> {
+    const channel = await channelRepository.findOneByOrFail({
+      user_id: userId,
+    });
     return videoRepository.create({
-      owner_id,
+      channel_id: channel.id,
       status: VideoStatus.DRAFT,
       original_object_key: `private/${randomUUID()}/original`,
     });
@@ -65,7 +78,7 @@ describe('Video entity (integration)', () => {
 
   it('should generate a unique UUID and audit timestamps', async () => {
     const owner = await createOwner();
-    const saved = await videoRepository.save(createVideo(owner.id));
+    const saved = await videoRepository.save(await createVideo(owner.id));
 
     expect(saved.id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
@@ -75,7 +88,10 @@ describe('Video entity (integration)', () => {
     expect(saved.processing_attempts).toBe(0);
 
     await expect(
-      videoRepository.insert({ ...createVideo(owner.id), id: saved.id }),
+      videoRepository.insert({
+        ...(await createVideo(owner.id)),
+        id: saved.id,
+      }),
     ).rejects.toThrow();
   });
 
@@ -84,7 +100,7 @@ describe('Video entity (integration)', () => {
 
     await expect(
       videoRepository.insert({
-        ...createVideo(owner.id),
+        ...(await createVideo(owner.id)),
         status: 'invalid' as VideoStatus,
       }),
     ).rejects.toThrow();
@@ -92,20 +108,27 @@ describe('Video entity (integration)', () => {
 
   it('should load the owning user through the relation', async () => {
     const owner = await createOwner();
-    const saved = await videoRepository.save(createVideo(owner.id));
+    const saved = await videoRepository.save(await createVideo(owner.id));
 
     const found = await videoRepository.findOne({
       where: { id: saved.id },
-      relations: { owner: true },
+      relations: { channel: true },
     });
 
-    expect(found?.owner.id).toBe(owner.id);
-    expect(found?.owner.email).toBe(owner.email);
+    const channel = await channelRepository.findOneByOrFail({
+      user_id: owner.id,
+    });
+    expect(found?.channel.id).toBe(channel.id);
+    expect(found?.channel.user_id).toBe(owner.id);
   });
 
   it('should reject an owner identifier without a user row', async () => {
     await expect(
-      videoRepository.insert(createVideo(randomUUID())),
+      videoRepository.insert({
+        channel_id: randomUUID(),
+        status: VideoStatus.DRAFT,
+        original_object_key: `private/${randomUUID()}/original`,
+      }),
     ).rejects.toThrow();
   });
 
@@ -116,7 +139,7 @@ describe('Video entity (integration)', () => {
 
     expect(indexes.map(({ indexname }) => indexname)).toEqual(
       expect.arrayContaining([
-        'IDX_videos_owner_id_created_at',
+        'IDX_videos_channel_id_created_at',
         'IDX_videos_status_updated_at',
       ]),
     );

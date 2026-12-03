@@ -14,7 +14,7 @@ describe('VideosService', () => {
   async function createService(status: VideoStatus, videoExists = true) {
     const video = Object.assign(new Video(), {
       id: 'video-id',
-      owner_id: 'owner-id',
+      channel_id: 'channel-id',
       status,
       original_object_key: 'private/video-id/original',
     });

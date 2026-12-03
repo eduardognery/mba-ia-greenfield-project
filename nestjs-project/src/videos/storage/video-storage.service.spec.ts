@@ -6,6 +6,7 @@ import {
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import storageConfig from '../../config/storage.config';
+import { PRESIGNED_S3_CLIENT } from './s3-client.tokens';
 import {
   VideoStorageService,
   MAX_MULTIPART_PARTS,
@@ -19,13 +20,16 @@ describe('VideoStorageService', () => {
   let moduleRef: TestingModule;
   let service: VideoStorageService;
   let send: jest.Mock;
+  let presignedClient: { send: jest.Mock };
 
   beforeEach(async () => {
     send = jest.fn().mockResolvedValue({ UploadId: 'upload-id' });
+    presignedClient = { send };
     moduleRef = await Test.createTestingModule({
       providers: [
         VideoStorageService,
         { provide: S3Client, useValue: { send } },
+        { provide: PRESIGNED_S3_CLIENT, useValue: presignedClient },
         { provide: storageConfig.KEY, useValue: { bucket: 'videos' } },
       ],
     }).compile();
@@ -53,7 +57,7 @@ describe('VideoStorageService', () => {
       service.signPart('private/opaque/original', 'upload-id', 3),
     ).resolves.toBe('https://minio.test/signed-part');
     expect(getSignedUrl).toHaveBeenCalledWith(
-      expect.anything(),
+      presignedClient,
       expect.any(UploadPartCommand),
       { expiresIn: 300 },
     );

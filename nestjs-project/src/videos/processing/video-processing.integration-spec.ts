@@ -70,9 +70,16 @@ describe('Video processing persistence (integration)', () => {
 
   async function createQueuedVideo(): Promise<Video> {
     const owner = await createOwner();
+    const channel = await dataSource.getRepository(Channel).save(
+      dataSource.getRepository(Channel).create({
+        name: 'Processing owner',
+        nickname: `processing_${randomUUID()}`,
+        user_id: owner.id,
+      }),
+    );
     const video = await videos.save(
       videos.create({
-        owner_id: owner.id,
+        channel_id: channel.id,
         status: VideoStatus.QUEUED,
         original_object_key: `private/${randomUUID()}/original`,
         file_size: '32',

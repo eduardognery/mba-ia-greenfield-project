@@ -3,6 +3,7 @@ import { mediaEnvValidationSchema } from './env.validation';
 
 const storageEnvKeys = [
   'STORAGE_ENDPOINT',
+  'STORAGE_PUBLIC_ENDPOINT',
   'STORAGE_REGION',
   'STORAGE_BUCKET',
   'STORAGE_CORS_ALLOWED_ORIGIN',
@@ -35,6 +36,7 @@ describe('storageConfig', () => {
   it('should provide local defaults and path-style addressing', () => {
     expect(storageConfig()).toEqual({
       endpoint: 'http://minio:9000',
+      publicEndpoint: 'http://localhost:9000',
       region: 'us-east-1',
       bucket: 'videos',
       corsAllowedOrigin: '*',
@@ -46,6 +48,7 @@ describe('storageConfig', () => {
 
   it('should map storage environment variables', () => {
     process.env.STORAGE_ENDPOINT = 'http://minio:9000';
+    process.env.STORAGE_PUBLIC_ENDPOINT = 'https://media.streamtube.example';
     process.env.STORAGE_REGION = 'us-west-2';
     process.env.STORAGE_BUCKET = 'streamtube';
     process.env.STORAGE_CORS_ALLOWED_ORIGIN = 'https://frontend.example';
@@ -54,6 +57,7 @@ describe('storageConfig', () => {
 
     expect(storageConfig()).toEqual({
       endpoint: 'http://minio:9000',
+      publicEndpoint: 'https://media.streamtube.example',
       region: 'us-west-2',
       bucket: 'streamtube',
       corsAllowedOrigin: 'https://frontend.example',

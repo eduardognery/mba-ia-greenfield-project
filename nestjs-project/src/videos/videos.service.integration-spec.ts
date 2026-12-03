@@ -23,6 +23,7 @@ const endpoint = process.env.STORAGE_ENDPOINT || 'http://minio:9000';
 const bucket = process.env.STORAGE_BUCKET || 'videos';
 const storageConfiguration = {
   endpoint,
+  publicEndpoint: endpoint,
   region: process.env.STORAGE_REGION || 'us-east-1',
   bucket,
   corsAllowedOrigin: process.env.STORAGE_CORS_ALLOWED_ORIGIN || '*',
@@ -55,7 +56,7 @@ describe('Video upload completion transaction (integration)', () => {
       VideoProcessingOutbox,
     ]);
     await dataSource.initialize();
-    storage = new VideoStorageService(s3, storageConfiguration);
+    storage = new VideoStorageService(s3, s3, storageConfiguration);
     videosService = new VideosService(dataSource, storage);
     try {
       await s3.send(new CreateBucketCommand({ Bucket: bucket }));
@@ -89,6 +90,13 @@ describe('Video upload completion transaction (integration)', () => {
       users.create({
         email: `video_tx_${randomUUID()}@example.com`,
         password: 'hashed',
+      }),
+    );
+    await dataSource.getRepository(Channel).save(
+      dataSource.getRepository(Channel).create({
+        name: 'Transaction owner',
+        nickname: `tx_${randomUUID()}`,
+        user_id: owner.id,
       }),
     );
     const upload = await videosService.createUpload(owner.id, {

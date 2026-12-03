@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { StorageModule } from './storage.module';
+import { PRESIGNED_S3_CLIENT } from './storage/s3-client.tokens';
 import { VideosModule } from './videos.module';
 
 @Global()
@@ -46,6 +47,9 @@ describe('VideosModule', () => {
     expect(testingModule.select(StorageModule).get(S3Client)).toBeInstanceOf(
       S3Client,
     );
+    expect(
+      testingModule.select(StorageModule).get(PRESIGNED_S3_CLIENT),
+    ).toBeInstanceOf(S3Client);
     expect(
       testingModule.select(VideosModule).get(getQueueToken('video-processing')),
     ).toBeDefined();

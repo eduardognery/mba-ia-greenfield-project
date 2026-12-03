@@ -3,6 +3,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject, Injectable } from '@nestjs/common';
 import { type ConfigType } from '@nestjs/config';
 import storageConfig from '../../config/storage.config';
+import { PRESIGNED_S3_CLIENT } from './s3-client.tokens';
 import { StorageUnavailableException } from '../errors/storage-unavailable.exception';
 
 export const VIDEO_DELIVERY_URL_TTL_SECONDS = 300;
@@ -16,7 +17,8 @@ export interface SignedVideoDelivery {
 @Injectable()
 export class VideoDeliveryService {
   constructor(
-    private readonly s3: S3Client,
+    @Inject(PRESIGNED_S3_CLIENT)
+    private readonly presignedS3: S3Client,
     @Inject(storageConfig.KEY)
     private readonly config: ConfigType<typeof storageConfig>,
   ) {}
@@ -41,7 +43,7 @@ export class VideoDeliveryService {
     );
     try {
       const url = await getSignedUrl(
-        this.s3,
+        this.presignedS3,
         new GetObjectCommand({
           Bucket: this.config.bucket,
           Key: objectKey,

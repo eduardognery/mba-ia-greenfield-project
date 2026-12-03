@@ -53,7 +53,7 @@ Implementar no `nestjs-project/` o armazenamento S3 compatível e o upload multi
 **Technical actions:**
 
 1. Adicionar `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@nestjs/bullmq`, `bullmq` e `ioredis` nas versões cobertas por `library-refs.md` (per `phase-03-videos/TD-01`, `phase-03-videos/TD-02`, `phase-03-videos/TD-03`, `phase-03-videos/TD-06`).
-2. Criar configurações namespaced com `registerAs()` para storage e fila, injetadas via `ConfigType` e validadas pelo Joi existente; usar os hosts Compose definidos em SI-03.1.
+2. Criar configurações namespaced com `registerAs()` para storage e fila, injetadas via `ConfigType` e validadas pelo Joi existente; usar o host Compose em `STORAGE_ENDPOINT` para tráfego interno e `STORAGE_PUBLIC_ENDPOINT` para os hosts incluídos nas URLs assinadas.
 3. Criar `StorageModule` e registrar BullMQ com configuração assíncrona no módulo de vídeos, preservando módulos de domínio separados.
 4. Registrar os novos módulos no `AppModule` e criar configuração de bootstrap própria para o processo worker.
 
@@ -244,7 +244,7 @@ E2E dos endpoints de playback e download (autenticação, disponibilidade do ví
 | Field | Type | Constraints |
 |-------|------|-------------|
 | id | uuid | PK, generated; public stable identifier |
-| owner_id | uuid | FK to User; not null |
+| channel_id | uuid | FK to Channel; not null |
 | status | enum | not null; `draft`, `uploading`, `uploaded`, `queued`, `processing`, `ready`, `failed` |
 | original_object_key | varchar | not null; private object key |
 | multipart_upload_id | varchar | nullable until multipart upload starts or completes |
@@ -259,8 +259,8 @@ E2E dos endpoints de playback e download (autenticação, disponibilidade do ví
 | created_at | timestamptz | not null, default now() |
 | updated_at | timestamptz | not null, default now() |
 
-**Relations:** `Video` belongs to `User` (owner); `Video` has one logical processing job.
-**Indexes:** unique on `id`; index on `(owner_id, created_at)`; index on `(status, updated_at)` for reconciliation.
+**Relations:** `Video` belongs to `Channel`; the channel is resolved from the authenticated user. `Video` has one logical processing job.
+**Indexes:** unique on `id`; index on `(channel_id, created_at)`; index on `(status, updated_at)` for reconciliation.
 
 #### VideoProcessingOutbox
 
@@ -368,8 +368,7 @@ E2E dos endpoints de playback e download (autenticação, disponibilidade do ví
 
 #### GET /videos/{videoId}/playback-url (SI-NN.X)
 
-**Request headers:**
-- `Authorization: Bearer <access_token>`
+**Authentication:** public; no `Authorization` header is required.
 
 **Response 200:**
 - `url`: string (short-lived signed object URL)
@@ -377,7 +376,6 @@ E2E dos endpoints de playback e download (autenticação, disponibilidade do ví
 - `acceptRanges`: `bytes`
 
 **Error responses:**
-- 401 `UNAUTHORIZED`: missing or invalid authentication
 - 404 `VIDEO_NOT_FOUND`: video does not exist or is not ready
 - 503 `STORAGE_UNAVAILABLE`: signed URL cannot be generated
 
@@ -385,8 +383,7 @@ E2E dos endpoints de playback e download (autenticação, disponibilidade do ví
 
 #### GET /videos/{videoId}/download-url (SI-NN.X)
 
-**Request headers:**
-- `Authorization: Bearer <access_token>`
+**Authentication:** public; no `Authorization` header is required.
 
 **Response 200:**
 - `url`: string (short-lived signed object URL with attachment disposition)
@@ -394,7 +391,6 @@ E2E dos endpoints de playback e download (autenticação, disponibilidade do ví
 - `acceptRanges`: `bytes`
 
 **Error responses:**
-- 401 `UNAUTHORIZED`: missing or invalid authentication
 - 404 `VIDEO_NOT_FOUND`: video does not exist or is not ready
 - 503 `STORAGE_UNAVAILABLE`: signed URL cannot be generated
 
@@ -414,8 +410,8 @@ E2E dos endpoints de playback e download (autenticação, disponibilidade do ví
 | POST /videos/{videoId}/upload-parts | ✕ | ✓ | ✓ |
 | POST /videos/{videoId}/complete-upload | ✕ | ✓ | ✓ |
 | POST /videos/{videoId}/retry-processing | ✕ | ✓ | ✓ |
-| GET /videos/{videoId}/playback-url | ✕ | ✓ | ✓ |
-| GET /videos/{videoId}/download-url | ✕ | ✓ | ✓ |
+| GET /videos/{videoId}/playback-url | ✓ | n/a | n/a |
+| GET /videos/{videoId}/download-url | ✓ | n/a | n/a |
 
 ### Error Catalog
 

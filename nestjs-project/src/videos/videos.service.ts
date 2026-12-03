@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource, IsNull, type EntityManager } from 'typeorm';
+import { Channel } from '../channels/entities/channel.entity';
 import {
   VIDEO_PROCESSING_REQUESTED,
   VideoProcessingOutbox,
@@ -88,9 +89,13 @@ export class VideosService {
     if (partCount > MAX_MULTIPART_PARTS)
       throw new InvalidVideoUploadRequestException('Too many multipart parts');
     const objectKey = `private/${randomUUID()}/original`;
+    const channel = await this.dataSource
+      .getRepository(Channel)
+      .findOneBy({ user_id: ownerId });
+    if (!channel) throw new VideoForbiddenException();
     const video = await this.dataSource.getRepository(Video).save(
       this.dataSource.getRepository(Video).create({
-        owner_id: ownerId,
+        channel_id: channel.id,
         status: VideoStatus.DRAFT,
         original_object_key: objectKey,
         file_size: String(input.fileSize),
@@ -135,7 +140,7 @@ export class VideosService {
       .getRepository(Video)
       .findOneBy({ id: videoId });
     if (!video) throw new VideoNotFoundException();
-    if (video.owner_id !== ownerId) throw new VideoForbiddenException();
+    await this.assertChannelOwnership(video.channel_id, ownerId);
     if (video.status !== VideoStatus.UPLOADING || !video.multipart_upload_id) {
       throw new UploadNotActiveException();
     }
@@ -182,7 +187,7 @@ export class VideosService {
       .getRepository(Video)
       .findOneBy({ id: videoId });
     if (!video) throw new VideoNotFoundException();
-    if (video.owner_id !== ownerId) throw new VideoForbiddenException();
+    await this.assertChannelOwnership(video.channel_id, ownerId);
     if (video.status === VideoStatus.QUEUED) return video;
     if (video.status !== VideoStatus.UPLOADING || !video.multipart_upload_id) {
       throw new UploadNotActiveException();
@@ -267,7 +272,7 @@ export class VideosService {
     const videos = this.dataSource.getRepository(Video);
     const existing = await videos.findOneBy({ id: videoId });
     if (!existing) throw new VideoNotFoundException();
-    if (existing.owner_id !== ownerId) throw new VideoForbiddenException();
+    await this.assertChannelOwnership(existing.channel_id, ownerId);
     if (existing.status !== VideoStatus.FAILED)
       throw new VideoNotRetryableException();
     let sourceExists: boolean;
@@ -288,7 +293,7 @@ export class VideosService {
           lock: { mode: 'pessimistic_write' },
         });
         if (!video) throw new VideoNotFoundException();
-        if (video.owner_id !== ownerId) throw new VideoForbiddenException();
+        await this.assertChannelOwnership(video.channel_id, ownerId, manager);
         if (video.status !== VideoStatus.FAILED)
           throw new VideoNotRetryableException();
         video.status = VideoStatus.QUEUED;
@@ -333,8 +338,7 @@ export class VideosService {
       .getRepository(Video)
       .findOneBy({ id: videoId });
     if (!video) throw new VideoNotFoundException();
-    if (ownerId && video.owner_id !== ownerId)
-      throw new VideoForbiddenException();
+    if (ownerId) await this.assertChannelOwnership(video.channel_id, ownerId);
     if (video.status !== VideoStatus.UPLOADING)
       throw new UploadNotActiveException();
     if (video.multipart_upload_id) {
@@ -411,5 +415,16 @@ export class VideosService {
         published_at: null,
       }),
     );
+  }
+
+  private async assertChannelOwnership(
+    channelId: string,
+    userId: string,
+    manager = this.dataSource.manager,
+  ): Promise<void> {
+    const channel = await manager
+      .getRepository(Channel)
+      .findOneBy({ id: channelId, user_id: userId });
+    if (!channel) throw new VideoForbiddenException();
   }
 }

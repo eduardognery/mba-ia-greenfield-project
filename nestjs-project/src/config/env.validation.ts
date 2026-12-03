@@ -27,6 +27,9 @@ export const mediaEnvValidationSchema = Joi.object({
   STORAGE_ENDPOINT: Joi.string()
     .uri({ scheme: ['http', 'https'] })
     .required(),
+  STORAGE_PUBLIC_ENDPOINT: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .default('http://localhost:9000'),
   STORAGE_REGION: Joi.string().trim().min(1).required(),
   STORAGE_BUCKET: Joi.string().trim().min(1).required(),
   STORAGE_CORS_ALLOWED_ORIGIN: Joi.string().trim().min(1).default('*'),

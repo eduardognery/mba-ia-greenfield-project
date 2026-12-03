@@ -6,6 +6,8 @@ StreamTube — a video sharing platform (YouTube-like). Users can upload, manage
 
 More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
+Phase 03 (video upload and processing) is implemented in `nestjs-project/`. Videos belong to channels. Uploads use S3-compatible multipart transfer to MinIO, BullMQ/Redis dispatches processing to a separate FFmpeg worker, and ready videos are delivered through short-lived signed URLs. See the backend `AGENTS.md` for endpoints, authorization, status transitions, and environment configuration.
+
 ## Repository Structure
 
 This is a monorepo with two main areas:
@@ -23,7 +25,7 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 - **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
 - **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Message Queue** (BullMQ + Redis) → durable video processing jobs and processing events
 - **Email Service** (SMTP) → account confirmation and password recovery
 
 ## Docker Networking
@@ -36,6 +38,18 @@ Inside a container, `localhost` refers to the container itself, not the host mac
 - **Wrong:** `DB_HOST=localhost`
 
 This applies to all environment variables, configuration files, and code that references service hosts.
+
+Client-facing signed URLs are the exception: `STORAGE_PUBLIC_ENDPOINT` must be reachable by the browser/client, while `STORAGE_ENDPOINT` remains the Compose hostname used for container-to-container storage calls. The local public default is `http://localhost:9000`; deployments must set the external storage origin.
+
+## Phase 03 - Video Upload and Processing
+
+- `Video` records reference `channel_id`; the authenticated user's channel owns each upload.
+- JWT is required for `POST /videos`, `POST /videos/{videoId}/upload-parts`, `POST /videos/{videoId}/complete-upload`, and `POST /videos/{videoId}/retry-processing`.
+- `GET /videos/{videoId}/playback-url` and `GET /videos/{videoId}/download-url` are public. They return signed URLs only for ready videos; downloads use attachment disposition. Byte-range playback/download is served directly by object storage.
+- Uploads up to 10 GiB use multipart S3-compatible storage. The API signs individual part URLs and does not proxy the video bytes.
+- Completion is recorded through the database outbox and published to BullMQ on Redis. The separate `video-worker` container uses FFmpeg/ffprobe to extract metadata and generate a thumbnail.
+- Video status advances through `draft`, `uploading`, `uploaded`, `queued`, `processing`, and `ready`; exhausted processing attempts become `failed` and can be retried by the owner.
+- Compose services for this feature are `minio`, `redis`, and `video-worker`, alongside `nestjs-api` and `db`.
 
 ## Working Principles
 

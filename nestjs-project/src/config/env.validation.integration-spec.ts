@@ -7,6 +7,7 @@ const requiredEnv = {
   JWT_SECRET: 'secret',
   JWT_REFRESH_SECRET: 'refresh-secret',
   STORAGE_ENDPOINT: 'http://minio:9000',
+  STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9000',
   STORAGE_REGION: 'us-east-1',
   STORAGE_BUCKET: 'videos',
   STORAGE_ACCESS_KEY: 'streamtube',

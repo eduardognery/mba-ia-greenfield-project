@@ -59,10 +59,17 @@ describe('VideoProcessingOutbox entity (integration)', () => {
         password: 'hashed',
       }),
     );
+    const channel = await dataSource.getRepository(Channel).save(
+      dataSource.getRepository(Channel).create({
+        name: 'Outbox owner',
+        nickname: `outbox_${randomUUID()}`,
+        user_id: owner.id,
+      }),
+    );
 
     return videoRepository.save(
       videoRepository.create({
-        owner_id: owner.id,
+        channel_id: channel.id,
         status,
         original_object_key: `private/${randomUUID()}/original`,
       }),

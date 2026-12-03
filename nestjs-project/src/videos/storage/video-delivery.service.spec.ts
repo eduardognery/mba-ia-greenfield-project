@@ -1,6 +1,7 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { Test, type TestingModule } from '@nestjs/testing';
 import storageConfig from '../../config/storage.config';
+import { PRESIGNED_S3_CLIENT } from './s3-client.tokens';
 import {
   VideoDeliveryService,
   VIDEO_DELIVERY_URL_TTL_SECONDS,
@@ -26,7 +27,7 @@ describe('VideoDeliveryService', () => {
     moduleRef = await Test.createTestingModule({
       providers: [
         VideoDeliveryService,
-        { provide: S3Client, useValue: s3 },
+        { provide: PRESIGNED_S3_CLIENT, useValue: s3 },
         { provide: storageConfig.KEY, useValue: { bucket: 'videos' } },
       ],
     }).compile();
@@ -47,6 +48,7 @@ describe('VideoDeliveryService', () => {
       String(VIDEO_DELIVERY_URL_TTL_SECONDS),
     );
     expect(signedUrl.pathname).toContain('/videos/private/video-1/original');
+    expect(signedUrl.hostname).toBe('minio.test');
     expect(result.acceptRanges).toBe('bytes');
     expect(result.expiresAt.getTime()).toBeGreaterThanOrEqual(
       startedAt + VIDEO_DELIVERY_URL_TTL_SECONDS * 1000,

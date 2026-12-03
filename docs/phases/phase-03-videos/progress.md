@@ -40,6 +40,12 @@
 
 ## Final verification
 
+- **Ownership correction:** `Video` now stores `channel_id` with a foreign key to `channels`; API authorization resolves the authenticated user's channel. Migration `LinkVideosToChannels1796050002000` backfills existing rows through `channels.user_id` before removing `owner_id`. The Data Model in `phase-03-videos.md` matches this relationship.
+- **Post-correction verification:** all 39 unit/integration suites (191 tests), all 5 E2E suites (61 tests), `npx tsc --noEmit`, and `npm run lint` passed in Docker. All five migrations are now applied to the original Compose database. Its out-of-band video schema, 3 videos, and 2 outbox rows were removed before migration; its user and channel rows were preserved. The temporary migration-test database was removed afterward.
+- **Public URL correction:** storage operations continue through `STORAGE_ENDPOINT`; upload and delivery URLs are signed with a separate S3 client configured by `STORAGE_PUBLIC_ENDPOINT`. Compose defaults that public endpoint to `http://localhost:9000` for host-side clients; deployments set it to the externally reachable storage origin. The E2E delivery suite overrides it with the Compose hostname because the test process runs inside Docker.
+- **Public URL correction verification:** 39 unit/integration suites (191 tests), 5 E2E suites (61 tests), `npx tsc --noEmit`, and `npm run lint` passed. Targeted MinIO integration and upload/delivery E2E also passed against a temporary migrated database, which was removed after verification. Lint still reports 22 configured warnings and no errors.
+- **Anonymous playback/download:** both delivery GET routes use the existing `@Public()` guard metadata, and Swagger now documents them without Bearer security or 401 responses. Upload and retry routes remain protected. Full verification passed: 39 unit/integration suites (191 tests), 5 E2E suites (61 tests), typecheck, and lint (22 configured warnings, no errors). Tests used a temporary migrated database, removed after verification.
+
 - Backend suite: 39 suites and 191 tests passed in `video-worker`, which provides the isolated FFmpeg dependency. Running the same suite in `nestjs-api` fails only the two real-FFmpeg processor cases because `/usr/bin/ffmpeg` is intentionally absent from that container.
 - E2E suite: 5 suites and 61 tests passed in `nestjs-api`.
 - Type-check: `docker compose exec nestjs-api npx tsc --noEmit` passed.

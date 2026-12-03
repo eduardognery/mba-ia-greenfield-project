@@ -9,23 +9,23 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { User } from '../../users/entities/user.entity';
+import { Channel } from '../../channels/entities/channel.entity';
 import { VideoProcessingOutbox } from './video-processing-outbox.entity';
 import { VideoStatus } from './video-status.enum';
 
 @Entity('videos')
-@Index('IDX_videos_owner_id_created_at', ['owner_id', 'created_at'])
+@Index('IDX_videos_channel_id_created_at', ['channel_id', 'created_at'])
 @Index('IDX_videos_status_updated_at', ['status', 'updated_at'])
 export class Video {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column({ type: 'uuid' })
-  owner_id: string;
+  channel_id: string;
 
-  @ManyToOne(() => User, { nullable: false })
-  @JoinColumn({ name: 'owner_id' })
-  owner: User;
+  @ManyToOne(() => Channel, { nullable: false })
+  @JoinColumn({ name: 'channel_id' })
+  channel: Channel;
 
   @Column({
     type: 'enum',

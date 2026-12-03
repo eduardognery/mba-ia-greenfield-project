@@ -25,6 +25,7 @@ const endpoint = process.env.STORAGE_ENDPOINT || 'http://minio:9000';
 const bucket = process.env.STORAGE_BUCKET || 'videos';
 const storageConfiguration = {
   endpoint,
+  publicEndpoint: endpoint,
   region: process.env.STORAGE_REGION || 'us-east-1',
   bucket,
   corsAllowedOrigin: process.env.STORAGE_CORS_ALLOWED_ORIGIN || '*',
@@ -110,6 +111,13 @@ describe('Video delivery (integration)', () => {
         password: 'hashed',
       }),
     );
+    const channel = await dataSource.getRepository(Channel).save(
+      dataSource.getRepository(Channel).create({
+        name: 'Delivery owner',
+        nickname: `delivery_${randomUUID()}`,
+        user_id: owner.id,
+      }),
+    );
     const objectKey = `private/${randomUUID()}/original`;
     objectKeys.push(objectKey);
     await s3.send(
@@ -122,7 +130,7 @@ describe('Video delivery (integration)', () => {
     );
     const video = await videos.save(
       videos.create({
-        owner_id: owner.id,
+        channel_id: channel.id,
         status: VideoStatus.READY,
         original_object_key: objectKey,
         file_size: '10',
@@ -130,7 +138,7 @@ describe('Video delivery (integration)', () => {
         width: 160,
         height: 120,
         format: 'mp4',
-        thumbnail_object_key: `private/${owner.id}/thumbnail.jpg`,
+        thumbnail_object_key: `private/${channel.id}/thumbnail.jpg`,
       }),
     );
 
