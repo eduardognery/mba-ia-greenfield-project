@@ -12,6 +12,7 @@ import { VideoProcessingOutbox } from './video-processing-outbox.entity';
 import { Video } from './video.entity';
 import { VideoStatus } from './video-status.enum';
 import { VideosService } from '../videos.service';
+import { VideoStorageService } from '../storage/video-storage.service';
 
 const ALL_ENTITIES = [
   User,
@@ -35,7 +36,7 @@ describe('VideoProcessingOutbox entity (integration)', () => {
     userRepository = dataSource.getRepository(User);
     videoRepository = dataSource.getRepository(Video);
     outboxRepository = dataSource.getRepository(VideoProcessingOutbox);
-    videosService = new VideosService(dataSource);
+    videosService = new VideosService(dataSource, {} as VideoStorageService);
   });
 
   afterAll(async () => {

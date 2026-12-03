@@ -1,7 +1,7 @@
 # Phase 03 — Upload e Processamento de Vídeos — Progress
 
 **Status:** in_progress
-**SIs:** 3/7 completed
+**SIs:** 4/7 completed
 
 ### SI-03.1 — Preparar infraestrutura de mídia
 - **Status:** completed
@@ -19,8 +19,8 @@
 - **Observations:** none
 
 ### SI-03.4 — Orquestrar upload multipart para object storage
-- **Status:** pending
-- **Tests:** pending
+- **Status:** completed
+- **Tests:** Passed the 3 SI test files (4 tests total); `npx tsc --noEmit` passed; `AddVideoFileSize1796050001000` migration applied successfully. MinIO integration verified direct part upload, signed URLs, idempotent completion, outbox uniqueness, and rollback when outbox persistence fails.
 - **Observations:** none
 
 ### SI-03.5 — Expor contratos autenticados de upload

@@ -37,6 +37,9 @@ export class Video {
   @Column({ type: 'varchar' })
   original_object_key: string;
 
+  @Column({ type: 'bigint', default: 0 })
+  file_size: string;
+
   @Column({ type: 'varchar', nullable: true })
   multipart_upload_id: string | null;
 

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { DataSource, IsNull, type EntityManager } from 'typeorm';
 import {
   VIDEO_PROCESSING_REQUESTED,
@@ -9,6 +10,26 @@ import { Video } from './entities/video.entity';
 import { VideoStatus } from './entities/video-status.enum';
 import { InvalidVideoStatusTransitionError } from './errors/invalid-video-status-transition.error';
 import { VideoNotFoundException } from './errors/video-not-found.exception';
+import {
+  MAX_MULTIPART_PARTS,
+  MAX_VIDEO_SIZE,
+  UPLOAD_URL_EXPIRES_IN_SECONDS,
+  VIDEO_PART_SIZE,
+  VideoStorageService,
+} from './storage/video-storage.service';
+
+const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface CreateVideoUploadInput {
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+}
+
+export interface UploadPartManifestEntry {
+  partNumber: number;
+  etag: string;
+}
 
 const allowedTransitions: ReadonlyMap<VideoStatus, ReadonlySet<VideoStatus>> =
   new Map([
@@ -29,7 +50,163 @@ const allowedTransitions: ReadonlyMap<VideoStatus, ReadonlySet<VideoStatus>> =
 
 @Injectable()
 export class VideosService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly storage: VideoStorageService,
+  ) {}
+
+  async createUpload(ownerId: string, input: CreateVideoUploadInput) {
+    if (!Number.isSafeInteger(input.fileSize) || input.fileSize < 1 || input.fileSize > MAX_VIDEO_SIZE) {
+      throw new RangeError('fileSize must be between 1 byte and 10GB');
+    }
+    if (!input.contentType || !input.fileName) {
+      throw new TypeError('fileName and contentType are required');
+    }
+    if (input.fileName.length > 255 || !/^video\/(mp4|webm|quicktime|x-matroska|mpeg|ogg)$/i.test(input.contentType)) {
+      throw new TypeError('fileName or contentType is not supported');
+    }
+
+    const partCount = Math.ceil(input.fileSize / VIDEO_PART_SIZE);
+    if (partCount > MAX_MULTIPART_PARTS) throw new RangeError('Too many multipart parts');
+    const objectKey = `private/${randomUUID()}/original`;
+    const video = await this.dataSource.getRepository(Video).save(
+      this.dataSource.getRepository(Video).create({
+        owner_id: ownerId,
+        status: VideoStatus.DRAFT,
+        original_object_key: objectKey,
+        file_size: String(input.fileSize),
+      }),
+    );
+
+    let uploadId: string | undefined;
+    try {
+      uploadId = await this.storage.initiate(objectKey, input.contentType);
+      await this.dataSource.getRepository(Video).update(video.id, {
+        multipart_upload_id: uploadId,
+        status: VideoStatus.UPLOADING,
+      });
+      return {
+        id: video.id,
+        status: VideoStatus.UPLOADING,
+        uploadId,
+        partSize: VIDEO_PART_SIZE,
+        partCount,
+        expiresAt: new Date(video.created_at.getTime() + UPLOAD_TTL_MS),
+      };
+    } catch (error) {
+      if (uploadId) await this.storage.abort(objectKey, uploadId).catch(() => undefined);
+      await this.dataSource.getRepository(Video).delete(video.id);
+      throw error;
+    }
+  }
+
+  async signUploadParts(
+    ownerId: string,
+    videoId: string,
+    partNumbers: number[],
+  ): Promise<{ parts: { partNumber: number; uploadUrl: string; expiresAt: Date }[] }> {
+    const video = await this.dataSource.getRepository(Video).findOneBy({ id: videoId });
+    if (!video) throw new VideoNotFoundException();
+    if (video.owner_id !== ownerId) throw new Error('VIDEO_FORBIDDEN');
+    if (video.status !== VideoStatus.UPLOADING || !video.multipart_upload_id) {
+      throw new Error('UPLOAD_NOT_ACTIVE');
+    }
+    const count = Math.ceil(Number(video.file_size) / VIDEO_PART_SIZE);
+    if (!partNumbers.length || new Set(partNumbers).size !== partNumbers.length ||
+      partNumbers.some((part) => !Number.isInteger(part) || part < 1 || part > count)) {
+      throw new RangeError('Invalid or duplicate part number');
+    }
+    const expiresAt = new Date(Date.now() + UPLOAD_URL_EXPIRES_IN_SECONDS * 1000);
+    return {
+      parts: await Promise.all(partNumbers.map(async (partNumber) => ({
+        partNumber,
+        uploadUrl: await this.storage.signPart(
+          video.original_object_key,
+          video.multipart_upload_id!,
+          partNumber,
+        ),
+        expiresAt,
+      }))),
+    };
+  }
+
+  async completeUpload(
+    ownerId: string,
+    videoId: string,
+    manifest: UploadPartManifestEntry[],
+  ): Promise<Video> {
+    const video = await this.dataSource.getRepository(Video).findOneBy({ id: videoId });
+    if (!video) throw new VideoNotFoundException();
+    if (video.owner_id !== ownerId) throw new Error('VIDEO_FORBIDDEN');
+    if (video.status === VideoStatus.QUEUED) return video;
+    if (video.status !== VideoStatus.UPLOADING || !video.multipart_upload_id) {
+      throw new Error('UPLOAD_NOT_ACTIVE');
+    }
+    if (!manifest.length || new Set(manifest.map(({ partNumber }) => partNumber)).size !== manifest.length ||
+      manifest.some(({ partNumber, etag }) => !Number.isInteger(partNumber) || partNumber < 1 || !etag.trim())) {
+      throw new RangeError('Invalid multipart manifest');
+    }
+    const expectedCount = Math.ceil(Number(video.file_size) / VIDEO_PART_SIZE);
+    if (manifest.length !== expectedCount || [...manifest].sort((a, b) => a.partNumber - b.partNumber)
+      .some((part, index) => part.partNumber !== index + 1)) {
+      throw new RangeError('Multipart manifest must include every part');
+    }
+    const parts = [...manifest]
+      .sort((a, b) => a.partNumber - b.partNumber)
+      .map(({ partNumber, etag }) => ({ PartNumber: partNumber, ETag: etag }));
+
+    await this.storage.completeIdempotently(
+      video.original_object_key,
+      video.multipart_upload_id,
+      parts,
+    );
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(Video);
+      const lockedVideo = await repository.findOne({
+        where: { id: videoId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedVideo) throw new VideoNotFoundException();
+      if (lockedVideo.status === VideoStatus.QUEUED) return lockedVideo;
+      if (lockedVideo.status !== VideoStatus.UPLOADING) {
+        throw new InvalidVideoStatusTransitionError(lockedVideo.status, VideoStatus.QUEUED);
+      }
+      lockedVideo.status = VideoStatus.UPLOADED;
+      await repository.save(lockedVideo);
+      lockedVideo.status = VideoStatus.QUEUED;
+      const savedVideo = await repository.save(lockedVideo);
+      await this.createOrResetProcessingOutbox(manager, savedVideo);
+      return savedVideo;
+    });
+  }
+
+  async cancelUpload(ownerId: string, videoId: string): Promise<void> {
+    await this.abortAndRemoveUpload(videoId, ownerId);
+  }
+
+  async cleanupExpiredUploads(now = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - UPLOAD_TTL_MS);
+    const expired = await this.dataSource.getRepository(Video).find({
+      where: { status: VideoStatus.UPLOADING },
+    });
+    let removed = 0;
+    for (const video of expired.filter((item) => item.created_at < cutoff)) {
+      await this.abortAndRemoveUpload(video.id);
+      removed++;
+    }
+    return removed;
+  }
+
+  private async abortAndRemoveUpload(videoId: string, ownerId?: string): Promise<void> {
+    const video = await this.dataSource.getRepository(Video).findOneBy({ id: videoId });
+    if (!video) throw new VideoNotFoundException();
+    if (ownerId && video.owner_id !== ownerId) throw new Error('VIDEO_FORBIDDEN');
+    if (video.status !== VideoStatus.UPLOADING) throw new Error('UPLOAD_NOT_ACTIVE');
+    if (video.multipart_upload_id) {
+      await this.storage.abort(video.original_object_key, video.multipart_upload_id);
+    }
+    await this.dataSource.getRepository(Video).delete(video.id);
+  }
 
   async transitionStatus(
     videoId: string,

@@ -1,0 +1,94 @@
+import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  HeadObjectCommand,
+  S3Client,
+  UploadPartCommand,
+  type CompletedPart,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Inject, Injectable } from '@nestjs/common';
+import { type ConfigType } from '@nestjs/config';
+import storageConfig from '../../config/storage.config';
+
+export const MAX_VIDEO_SIZE = 10 * 1024 * 1024 * 1024;
+export const VIDEO_PART_SIZE = 64 * 1024 * 1024;
+export const VIDEO_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+export const PART_URL_TTL_SECONDS = 5 * 60;
+export const UPLOAD_URL_EXPIRES_IN_SECONDS = PART_URL_TTL_SECONDS;
+export const MAX_MULTIPART_PARTS = 10_000;
+
+export interface CompletedVideoPart {
+  partNumber: number;
+  etag: string;
+}
+
+@Injectable()
+export class VideoStorageService {
+  constructor(
+    private readonly s3: S3Client,
+    @Inject(storageConfig.KEY)
+    private readonly config: ConfigType<typeof storageConfig>,
+  ) {}
+
+  async initiate(key: string, contentType: string): Promise<string> {
+    const result = await this.s3.send(new CreateMultipartUploadCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+      ContentType: contentType,
+    }));
+    if (!result.UploadId) throw new Error('Storage did not return an upload ID');
+    return result.UploadId;
+  }
+
+  signPart(key: string, uploadId: string, partNumber: number): Promise<string> {
+    if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > MAX_MULTIPART_PARTS) {
+      throw new RangeError('partNumber is outside the supported range');
+    }
+    return getSignedUrl(this.s3, new UploadPartCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+      UploadId: uploadId,
+      PartNumber: partNumber,
+    }), { expiresIn: UPLOAD_URL_EXPIRES_IN_SECONDS });
+  }
+
+  async completeIdempotently(
+    key: string,
+    uploadId: string,
+    parts: CompletedPart[],
+  ): Promise<void> {
+    const sortedParts = [...parts].sort(
+      (left, right) => (left.PartNumber ?? 0) - (right.PartNumber ?? 0),
+    );
+    try {
+      await this.s3.send(new CompleteMultipartUploadCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        UploadId: uploadId,
+        MultipartUpload: { Parts: sortedParts },
+      }));
+    } catch (error) {
+      // A successful completion followed by a DB failure leaves no multipart upload to retry.
+      // Confirm the object exists before treating the repeated completion as successful.
+      try {
+        await this.s3.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      } catch {
+        throw error;
+      }
+    }
+  }
+
+  async abort(key: string, uploadId: string): Promise<void> {
+    try {
+      await this.s3.send(new AbortMultipartUploadCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        UploadId: uploadId,
+      }));
+    } catch (error) {
+      if ((error as { name?: string }).name !== 'NoSuchUpload') throw error;
+    }
+  }
+}

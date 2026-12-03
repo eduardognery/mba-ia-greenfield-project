@@ -6,6 +6,7 @@ import { VideoStatus } from './entities/video-status.enum';
 import { InvalidVideoStatusTransitionError } from './errors/invalid-video-status-transition.error';
 import { VideoNotFoundException } from './errors/video-not-found.exception';
 import { VideosService } from './videos.service';
+import { VideoStorageService } from './storage/video-storage.service';
 
 describe('VideosService', () => {
   let testingModule: TestingModule;
@@ -46,6 +47,7 @@ describe('VideosService', () => {
     testingModule = await Test.createTestingModule({
       providers: [
         VideosService,
+        { provide: VideoStorageService, useValue: {} },
         { provide: DataSource, useValue: dataSource },
       ],
     }).compile();
