@@ -1,7 +1,7 @@
 # Phase 03 — Upload e Processamento de Vídeos — Progress
 
 **Status:** in_progress
-**SIs:** 1/7 completed
+**SIs:** 2/7 completed
 
 ### SI-03.1 — Preparar infraestrutura de mídia
 - **Status:** completed
@@ -9,9 +9,9 @@
 - **Observations:** none
 
 ### SI-03.2 — Configurar storage e fila de processamento
-- **Status:** pending
-- **Tests:** pending
-- **Observations:** none
+- **Status:** completed
+- **Tests:** Passed all 3 SI test files (7 tests total); `npx tsc --noEmit` passed; API Nest application context initialized and closed successfully; video-worker started with validated configuration and Compose dependencies healthy.
+- **Observations:** `npm install` reported 62 dependency vulnerabilities (including 3 critical) in the full dependency tree; no audit remediation was included in this SI.
 
 ### SI-03.3 — Persistir vídeos e solicitações de processamento
 - **Status:** pending

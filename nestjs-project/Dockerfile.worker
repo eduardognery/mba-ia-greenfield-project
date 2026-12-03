@@ -8,5 +8,4 @@ WORKDIR /home/node/app
 
 USER node
 
-# The worker bootstrap is added with the queue integration SI.
-CMD ["tail", "-f", "/dev/null"]
+CMD ["npm", "run", "start:worker"]
