@@ -38,7 +38,9 @@ describe('VideoProcessingPublisher', () => {
         { provide: getQueueToken(VIDEO_PROCESSING_QUEUE), useValue: queue },
       ],
     }).compile();
-    publisher = moduleRef.get(VideoProcessingPublisher);
+    publisher = moduleRef.get<VideoProcessingPublisher>(
+      VideoProcessingPublisher,
+    );
   });
 
   afterEach(async () => moduleRef.close());
@@ -54,8 +56,11 @@ describe('VideoProcessingPublisher', () => {
       }),
     );
     expect(repository.update).toHaveBeenCalledWith(
-      { id: 'outbox-1', published_at: expect.anything() },
-      { published_at: expect.any(Date) },
+      {
+        id: 'outbox-1',
+        published_at: expect.anything() as unknown as Date,
+      },
+      { published_at: expect.any(Date) as unknown as Date },
     );
   });
 
@@ -86,8 +91,10 @@ describe('VideoProcessingPublisher', () => {
     let finishAdd: (() => void) | undefined;
     queue.add.mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
-          finishAdd = () => resolve({ id: 'video-job-1' });
+        new Promise<{ id: string }>((resolve) => {
+          finishAdd = () => {
+            resolve({ id: 'video-job-1' });
+          };
         }),
     );
 

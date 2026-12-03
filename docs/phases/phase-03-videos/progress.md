@@ -1,6 +1,6 @@
 # Phase 03 — Upload e Processamento de Vídeos — Progress
 
-**Status:** in_progress
+**Status:** completed
 **SIs:** 7/7 completed
 
 ### SI-03.1 — Preparar infraestrutura de mídia
@@ -37,3 +37,11 @@
 - **Status:** completed
 - **Tests:** `video-delivery.service.spec.ts` passed (2 tests); `video-delivery.integration-spec.ts` passed (1 test) against MinIO including CORS and byte ranges; `test/video-delivery.e2e-spec.ts` passed (4 tests); `openapi-export.integration-spec.ts` passed (10 tests); `npx tsc --noEmit` passed.
 - **Observations:** none
+
+## Final verification
+
+- Backend suite: 39 suites and 191 tests passed in `video-worker`, which provides the isolated FFmpeg dependency. Running the same suite in `nestjs-api` fails only the two real-FFmpeg processor cases because `/usr/bin/ffmpeg` is intentionally absent from that container.
+- E2E suite: 5 suites and 61 tests passed in `nestjs-api`.
+- Type-check: `docker compose exec nestjs-api npx tsc --noEmit` passed.
+- Lint: `docker compose exec nestjs-api npm run lint` passed with 0 errors and 22 configured warnings.
+- Build: `docker compose exec nestjs-api npm run build` passed.

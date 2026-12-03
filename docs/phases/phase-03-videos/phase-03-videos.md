@@ -488,18 +488,18 @@ SI-03.1 (root — infraestrutura)
 
 ## Deliverables
 
-- [ ] SI-03.1 — Preparar infraestrutura de mídia
-- [ ] SI-03.2 — Configurar storage e fila de processamento
-- [ ] SI-03.3 — Persistir vídeos e solicitações de processamento
-- [ ] SI-03.4 — Orquestrar upload multipart para object storage
-- [ ] SI-03.5 — Expor contratos autenticados de upload
-- [ ] SI-03.6 — Processar vídeos em worker isolado
-- [ ] SI-03.7 — Autorizar streaming e download por URL assinada
+- [x] SI-03.1 — Preparar infraestrutura de mídia
+- [x] SI-03.2 — Configurar storage e fila de processamento
+- [x] SI-03.3 — Persistir vídeos e solicitações de processamento
+- [x] SI-03.4 — Orquestrar upload multipart para object storage
+- [x] SI-03.5 — Expor contratos autenticados de upload
+- [x] SI-03.6 — Processar vídeos em worker isolado
+- [x] SI-03.7 — Autorizar streaming e download por URL assinada
 
 **Full test suites:**
 
-- [ ] Backend tests pass (`docker compose exec nestjs-api npm test -- --runInBand`)
-- [ ] E2E tests pass (`docker compose exec nestjs-api npm run test:e2e -- --runInBand`)
-- [ ] Type/compilation checks pass (`docker compose exec nestjs-api npx tsc --noEmit`)
-- [ ] Lint passes (`docker compose exec nestjs-api npm run lint`)
-- [ ] Project builds successfully (`docker compose exec nestjs-api npm run build`)
+- [x] Backend tests pass (39 suites, 191 tests; run in `video-worker` for FFmpeg availability)
+- [x] E2E tests pass (`docker compose exec nestjs-api npm run test:e2e -- --runInBand`)
+- [x] Type/compilation checks pass (`docker compose exec nestjs-api npx tsc --noEmit`)
+- [x] Lint passes (`docker compose exec nestjs-api npm run lint`)
+- [x] Project builds successfully (`docker compose exec nestjs-api npm run build`)

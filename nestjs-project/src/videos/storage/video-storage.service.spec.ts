@@ -38,7 +38,8 @@ describe('VideoStorageService', () => {
     await expect(
       service.initiate('private/opaque/original', 'video/mp4'),
     ).resolves.toBe('upload-id');
-    const command = send.mock.calls[0][0] as unknown as CreateMultipartUploadCommand;
+    const calls = send.mock.calls as unknown as [unknown[]][];
+    const command = calls[0]?.[0] as unknown as CreateMultipartUploadCommand;
     expect(command).toBeInstanceOf(CreateMultipartUploadCommand);
     expect(command.input).toMatchObject({
       Bucket: 'videos',

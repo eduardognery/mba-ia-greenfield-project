@@ -118,3 +118,75 @@ Content-Type: {{contentType}}
   "token": "{{resetToken}}",
   "new_password": "new-password123"
 }
+
+
+###
+# ──────────────────────────────────────────────────────────────────────────────
+# UPLOAD E ENTREGA DE VÍDEOS
+# ──────────────────────────────────────────────────────────────────────────────
+
+# ID criado automaticamente no início do upload; pode ser sobrescrito manualmente.
+@videoId = {{createVideoUpload.response.body.$.id}}
+@videoFileName = video-teste.mp4
+@videoContentType = video/mp4
+@videoFileSize = 1048576
+
+### 10. Iniciar upload multipart de vídeo
+# fileSize deve corresponder ao tamanho real do arquivo em bytes.
+# A resposta informa partSize e partCount.
+# @name createVideoUpload
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "fileName": "{{videoFileName}}",
+  "contentType": "{{videoContentType}}",
+  "fileSize": {{videoFileSize}}
+}
+
+
+### 11. Solicitar URLs assinadas para enviar as partes
+# Use os partNumbers de 1 até partCount. Cada parte deve respeitar partSize,
+# exceto a última. Envie os bytes diretamente para cada uploadUrl retornado.
+# O MinIO local deve estar acessível em http://localhost:9000.
+# @name requestVideoUploadParts
+POST {{baseUrl}}/videos/{{videoId}}/upload-parts
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "partNumbers": [1]
+}
+
+
+### 12. Finalizar upload e enfileirar processamento
+# Depois do PUT de cada parte na respectiva uploadUrl, copie o ETag retornado
+# pelo storage (incluindo aspas) e informe todas as partes em ordem.
+POST {{baseUrl}}/videos/{{videoId}}/complete-upload
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "parts": [
+    {
+      "partNumber": 1,
+      "etag": "\"cole-aqui-o-etag-retornado-pelo-storage\""
+    }
+  ]
+}
+
+
+### 13. Reenfileirar processamento de um vídeo com falha
+POST {{baseUrl}}/videos/{{videoId}}/retry-processing
+Authorization: Bearer {{accessToken}}
+
+
+### 14. Obter URL assinada para reproduzir um vídeo pronto
+GET {{baseUrl}}/videos/{{videoId}}/playback-url
+Authorization: Bearer {{accessToken}}
+
+
+### 15. Obter URL assinada para baixar um vídeo pronto
+GET {{baseUrl}}/videos/{{videoId}}/download-url
+Authorization: Bearer {{accessToken}}

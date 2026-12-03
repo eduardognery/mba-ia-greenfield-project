@@ -114,7 +114,8 @@ describe('Video upload API (e2e)', () => {
       .send({ fileName: 'clip.mp4', contentType: 'video/mp4', fileSize: 4 })
       .expect(201);
     const body = response.body as unknown as VideoUploadHttpResponse;
-    if (!body.id) throw new Error('Video upload response did not include an id');
+    if (!body.id)
+      throw new Error('Video upload response did not include an id');
     return body.id;
   }
 
@@ -178,7 +179,9 @@ describe('Video upload API (e2e)', () => {
     expect(signedBody.parts).toHaveLength(1);
     expect(signedBody.parts![0]).toMatchObject({
       partNumber: 1,
-      uploadUrl: expect.stringContaining('X-Amz-Signature='),
+      uploadUrl: expect.stringContaining(
+        'X-Amz-Signature=',
+      ) as unknown as string,
     });
 
     await request(app.getHttpServer())
@@ -191,9 +194,9 @@ describe('Video upload API (e2e)', () => {
       .set('Authorization', `Bearer ${other.token}`)
       .send({ partNumbers: [1] })
       .expect(403);
-    expect(
-      (forbidden.body as unknown as VideoUploadHttpResponse).error,
-    ).toBe('VIDEO_FORBIDDEN');
+    expect((forbidden.body as unknown as VideoUploadHttpResponse).error).toBe(
+      'VIDEO_FORBIDDEN',
+    );
   });
 
   it('completes once, queues the video, and creates one outbox event', async () => {
@@ -207,9 +210,9 @@ describe('Video upload API (e2e)', () => {
       .set('Authorization', `Bearer ${other.token}`)
       .send(manifest)
       .expect(403);
-    expect(
-      (forbidden.body as unknown as VideoUploadHttpResponse).error,
-    ).toBe('VIDEO_FORBIDDEN');
+    expect((forbidden.body as unknown as VideoUploadHttpResponse).error).toBe(
+      'VIDEO_FORBIDDEN',
+    );
 
     const completed = await request(app.getHttpServer())
       .post(`/videos/${videoId}/complete-upload`)
@@ -254,18 +257,18 @@ describe('Video upload API (e2e)', () => {
       .set('Authorization', `Bearer ${owner.token}`)
       .send({ parts: [{ partNumber: 1, etag: '"missing-part"' }] })
       .expect(422);
-    expect(
-      (incomplete.body as unknown as VideoUploadHttpResponse).error,
-    ).toBe('UPLOAD_INCOMPLETE');
+    expect((incomplete.body as unknown as VideoUploadHttpResponse).error).toBe(
+      'UPLOAD_INCOMPLETE',
+    );
 
     const missing = await request(app.getHttpServer())
       .post('/videos/00000000-0000-4000-8000-000000000099/upload-parts')
       .set('Authorization', `Bearer ${owner.token}`)
       .send({ partNumbers: [1] })
       .expect(404);
-    expect(
-      (missing.body as unknown as VideoUploadHttpResponse).error,
-    ).toBe('VIDEO_NOT_FOUND');
+    expect((missing.body as unknown as VideoUploadHttpResponse).error).toBe(
+      'VIDEO_NOT_FOUND',
+    );
     const missingRetry = await request(app.getHttpServer())
       .post('/videos/00000000-0000-4000-8000-000000000099/retry-processing')
       .set('Authorization', `Bearer ${owner.token}`)
@@ -300,9 +303,9 @@ describe('Video upload API (e2e)', () => {
       .post(`/videos/${failed.id}/retry-processing`)
       .set('Authorization', `Bearer ${other.token}`)
       .expect(403);
-    expect(
-      (forbidden.body as unknown as VideoUploadHttpResponse).error,
-    ).toBe('VIDEO_FORBIDDEN');
+    expect((forbidden.body as unknown as VideoUploadHttpResponse).error).toBe(
+      'VIDEO_FORBIDDEN',
+    );
 
     const notFailed = await videos.save(
       videos.create({
