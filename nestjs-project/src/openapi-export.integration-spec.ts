@@ -110,6 +110,83 @@ describe('exportSpec (integration)', () => {
     }
   });
 
+  it('exports protected upload contracts and public delivery contracts', () => {
+    const paths = document.paths as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
+    const expected: Array<{
+      path: string;
+      method: string;
+      status: string;
+      protected: boolean;
+    }> = [
+      { path: '/videos', method: 'post', status: '201', protected: true },
+      {
+        path: '/videos/{videoId}/upload-parts',
+        method: 'post',
+        status: '200',
+        protected: true,
+      },
+      {
+        path: '/videos/{videoId}/complete-upload',
+        method: 'post',
+        status: '202',
+        protected: true,
+      },
+      {
+        path: '/videos/{videoId}/retry-processing',
+        method: 'post',
+        status: '202',
+        protected: true,
+      },
+      {
+        path: '/videos/{videoId}/playback-url',
+        method: 'get',
+        status: '200',
+        protected: false,
+      },
+      {
+        path: '/videos/{videoId}/download-url',
+        method: 'get',
+        status: '200',
+        protected: false,
+      },
+    ];
+
+    for (const { path, method, status, protected: requiresAuth } of expected) {
+      const operation = paths[path]?.[method];
+      expect(operation).toBeDefined();
+      expect(operation?.summary).toBeTruthy();
+      if (requiresAuth) {
+        expect(operation?.security).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ 'access-token': [] }),
+          ]),
+        );
+      } else {
+        expect(operation?.security ?? []).toHaveLength(0);
+      }
+      const responses = operation?.responses as Record<
+        string,
+        Record<string, unknown>
+      >;
+      expect(responses[status]).toBeDefined();
+      expect(Boolean(responses['401'])).toBe(requiresAuth);
+    }
+
+    const schemas = (
+      document.components as Record<string, Record<string, unknown>>
+    ).schemas;
+    expect(schemas).toHaveProperty('CreateVideoUploadDto');
+    expect(schemas).toHaveProperty('RequestUploadPartsDto');
+    expect(schemas).toHaveProperty('CompleteVideoUploadDto');
+    expect(schemas).toHaveProperty('CreateVideoUploadResponseDto');
+    expect(schemas).toHaveProperty('UploadPartsResponseDto');
+    expect(schemas).toHaveProperty('QueuedVideoResponseDto');
+    expect(schemas).toHaveProperty('VideoDeliveryResponseDto');
+  });
+
   it('all auth endpoints have a non-empty summary', () => {
     const paths = document.paths as Record<
       string,

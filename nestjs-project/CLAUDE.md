@@ -27,13 +27,20 @@ docker compose up -d
 # Install dependencies (first time only)
 docker compose exec nestjs-api npm install
 
+# Run migrations
+docker compose exec nestjs-api npm run migration:run
+
 # Run the dev server (watch mode)
 docker compose exec nestjs-api npm run start:dev
 ```
 
 Services:
 - `nestjs-api` — NestJS API, port `3000`
-- `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `db` — PostgreSQL 17, port `5432`, database/user/password `streamtube`
+- `mailpit` — SMTP port `1025`, UI port `8025`
+- `redis` — BullMQ backend, port `6379` inside the Compose network
+- `minio` — S3-compatible object storage, API port `9000`, console port `9001`
+- `video-worker` — separate NestJS process with FFmpeg/ffprobe; no published port
 
 All verification and teardown commands run on the **host machine**:
 
@@ -89,6 +96,12 @@ Integration and e2e suites share a single test database. They **must** be run wi
 ```bash
 docker compose exec nestjs-api npm test -- --runInBand
 docker compose exec nestjs-api npm run test:e2e   # already configured
+```
+
+The real FFmpeg processor unit cases require `/usr/bin/ffmpeg` and `/usr/bin/ffprobe`; run the full unit/integration suite in `video-worker` when those cases are included:
+
+```bash
+docker compose exec video-worker npm test -- --runInBand
 ```
 
 Parallel execution causes FK violations, deadlocks, and cross-suite contamination because suites truncate or seed shared tables concurrently.
@@ -159,3 +172,34 @@ NestJS with standard module structure. Source lives in `src/`, compiled output i
 ## REST Conventions
 
 This is a RESTful API. All endpoints must follow standard REST conventions — correct HTTP methods, proper status codes, plural resource nouns, and consistent URL structure. Details are enforced via rules on controller files.
+
+## Phase 03 - Video Upload and Processing
+
+The video feature is implemented by `VideosModule` and the separate `WorkerModule` (`src/worker/worker.module.ts`). Videos belong to a channel through `videos.channel_id`; request authorization resolves the authenticated user's channel.
+
+### API contracts and authentication
+
+| Method and route | Authentication | Behavior |
+|---|---|---|
+| `POST /videos` | JWT | Creates a draft and starts a multipart upload; returns the video ID, upload ID, part size/count, and expiry. |
+| `POST /videos/{videoId}/upload-parts` | JWT + channel owner | Returns short-lived signed S3 URLs for requested parts. |
+| `POST /videos/{videoId}/complete-upload` | JWT + channel owner | Completes multipart upload and records processing work in the transactional outbox. |
+| `POST /videos/{videoId}/retry-processing` | JWT + channel owner | Requeues a failed video if the original object still exists. |
+| `GET /videos/{videoId}/playback-url` | Public | Returns a short-lived playback URL for a ready video. |
+| `GET /videos/{videoId}/download-url` | Public | Returns a short-lived URL with attachment disposition for a ready video. |
+
+Playback and download routes do not return video bytes. Clients request byte ranges from the signed object URL; storage serves `206 Partial Content` for supported ranges. Non-ready or unknown video IDs return `404 VIDEO_NOT_FOUND`. Storage signing errors return `503 STORAGE_UNAVAILABLE`.
+
+### Upload and processing behavior
+
+- Maximum upload size is 10 GiB; multipart chunks are 64 MiB. Individual upload-part URLs expire after 5 minutes and incomplete uploads expire after 24 hours.
+- Video bytes travel directly between the client and S3-compatible storage; the API does not proxy the large upload.
+- The persisted status flow is `draft` → `uploading` → `uploaded` → `queued` → `processing` → `ready`; exhausted worker attempts transition to `failed`. Owners may request a retry for a failed video with a retained source object.
+- The API writes a video-processing outbox record with the status change. An outbox publisher dispatches BullMQ jobs to Redis; the `video-worker` process uses FFmpeg/ffprobe to extract duration and media metadata, generate a thumbnail, and persist the result.
+
+### Storage and worker configuration
+
+- `STORAGE_ENDPOINT` is the S3 endpoint reachable from containers (local default `http://minio:9000`).
+- `STORAGE_PUBLIC_ENDPOINT` is the origin embedded into signed URLs and must be reachable by browsers/clients. Its local default is `http://localhost:9000`; deployments must set the externally reachable host/domain. Never replace the internal `STORAGE_ENDPOINT` with the public hostname for container-to-container calls.
+- `REDIS_HOST=redis` is the Compose service hostname. Worker settings include `VIDEO_WORKER_CONCURRENCY`, `VIDEO_PROCESSING_TIMEOUT_MS`, `VIDEO_PROCESSING_LOCK_DURATION_MS`, `FFMPEG_PATH`, and `FFPROBE_PATH`.
+- The worker starts with `npm run start:worker`; Docker Compose builds it from `Dockerfile.worker`, which installs FFmpeg.
