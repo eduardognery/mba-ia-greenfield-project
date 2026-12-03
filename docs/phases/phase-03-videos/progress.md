@@ -1,7 +1,7 @@
 # Phase 03 — Upload e Processamento de Vídeos — Progress
 
 **Status:** in_progress
-**SIs:** 4/7 completed
+**SIs:** 5/7 completed
 
 ### SI-03.1 — Preparar infraestrutura de mídia
 - **Status:** completed
@@ -24,8 +24,8 @@
 - **Observations:** none
 
 ### SI-03.5 — Expor contratos autenticados de upload
-- **Status:** pending
-- **Tests:** pending
+- **Status:** completed
+- **Tests:** `test/video-upload.e2e-spec.ts` passed (5 tests); `openapi-export.integration-spec.ts` passed (10 tests); `npx tsc --noEmit` passed. E2E covered authentication, validation, ownership, completion idempotency, retry, and error mapping.
 - **Observations:** none
 
 ### SI-03.6 — Processar vídeos em worker isolado

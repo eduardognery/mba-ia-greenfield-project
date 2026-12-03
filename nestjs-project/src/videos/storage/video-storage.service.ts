@@ -91,4 +91,16 @@ export class VideoStorageService {
       if ((error as { name?: string }).name !== 'NoSuchUpload') throw error;
     }
   }
+
+  async objectExists(key: string): Promise<boolean> {
+    try {
+      await this.s3.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      return true;
+    } catch (error) {
+      if (['NotFound', 'NoSuchKey', '404'].includes((error as { name?: string }).name || '')) {
+        return false;
+      }
+      throw error;
+    }
+  }
 }

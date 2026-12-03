@@ -6,6 +6,7 @@ import queueConfig from '../config/queue.config';
 import { VideoProcessingOutbox } from './entities/video-processing-outbox.entity';
 import { Video } from './entities/video.entity';
 import { StorageModule } from './storage.module';
+import { VideosController } from './videos.controller';
 import { VideosService } from './videos.service';
 
 @Module({
@@ -25,6 +26,7 @@ import { VideosService } from './videos.service';
     }),
     BullModule.registerQueue({ name: 'video-processing' }),
   ],
+  controllers: [VideosController],
   providers: [VideosService],
   exports: [VideosService],
 })
