@@ -1,0 +1,1 @@
+export const PRESIGNED_S3_CLIENT = Symbol('PRESIGNED_S3_CLIENT');

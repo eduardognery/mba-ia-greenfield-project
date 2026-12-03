@@ -12,6 +12,21 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
+      # Public host embedded into presigned URLs returned to clients.
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:9000}
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-videos}
+      STORAGE_CORS_ALLOWED_ORIGIN: "${STORAGE_CORS_ALLOWED_ORIGIN:-*}"
+      STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-streamtube}
+      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-streamtube-minio-local}
 
   db:
     image: postgres:17
@@ -33,4 +48,84 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    build:
+      context: .
+      dockerfile: Dockerfile.minio
+    image: streamtube/minio:local
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-streamtube}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-streamtube-minio-local}
+      MINIO_API_CORS_ALLOW_ORIGIN: "${STORAGE_CORS_ALLOWED_ORIGIN:-*}"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/bin/busybox",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://localhost:9000/minio/health/live",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    working_dir: /home/node/app
+    volumes:
+      - .:/home/node/app
+      - node_modules:/home/node/app/node_modules
+    environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USERNAME: ${DB_USERNAME:-streamtube}
+      DB_PASSWORD: ${DB_PASSWORD:-streamtube}
+      DB_NAME: ${DB_NAME:-streamtube}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:9000}
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-videos}
+      STORAGE_CORS_ALLOWED_ORIGIN: "${STORAGE_CORS_ALLOWED_ORIGIN:-*}"
+      STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-streamtube}
+      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-streamtube-minio-local}
+      VIDEO_WORKER_CONCURRENCY: ${VIDEO_WORKER_CONCURRENCY:-1}
+      VIDEO_PROCESSING_TIMEOUT_MS: ${VIDEO_PROCESSING_TIMEOUT_MS:-600000}
+      VIDEO_PROCESSING_LOCK_DURATION_MS: ${VIDEO_PROCESSING_LOCK_DURATION_MS:-660000}
+      FFMPEG_PATH: ${FFMPEG_PATH:-/usr/bin/ffmpeg}
+      FFPROBE_PATH: ${FFPROBE_PATH:-/usr/bin/ffprobe}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+volumes:
+  redis_data:
+  minio_data:
 
