@@ -1,7 +1,7 @@
 # Phase 03 — Upload e Processamento de Vídeos — Progress
 
 **Status:** in_progress
-**SIs:** 2/7 completed
+**SIs:** 3/7 completed
 
 ### SI-03.1 — Preparar infraestrutura de mídia
 - **Status:** completed
@@ -14,8 +14,8 @@
 - **Observations:** `npm install` reported 62 dependency vulnerabilities (including 3 critical) in the full dependency tree; no audit remediation was included in this SI.
 
 ### SI-03.3 — Persistir vídeos e solicitações de processamento
-- **Status:** pending
-- **Tests:** pending
+- **Status:** completed
+- **Tests:** All 3 SI test files passed (20 tests); the VideosModule regression test passed (1 test); `npx tsc --noEmit` passed. The migration applied successfully, and PostgreSQL integration tests verified outbox commit and rollback with the video status.
 - **Observations:** none
 
 ### SI-03.4 — Orquestrar upload multipart para object storage
