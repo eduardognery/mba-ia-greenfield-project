@@ -1,7 +1,7 @@
 # Phase 03 — Upload e Processamento de Vídeos — Progress
 
 **Status:** in_progress
-**SIs:** 5/7 completed
+**SIs:** 6/7 completed
 
 ### SI-03.1 — Preparar infraestrutura de mídia
 - **Status:** completed
@@ -29,8 +29,8 @@
 - **Observations:** none
 
 ### SI-03.6 — Processar vídeos em worker isolado
-- **Status:** pending
-- **Tests:** pending
+- **Status:** completed
+- **Tests:** All 5 SI test files passed (12 tests total), including a real FFmpeg/ffprobe fixture in `video-worker`; `VideosModule` and `VideosService` regression tests passed (8 tests); `npx tsc --noEmit` and `docker compose config --quiet` passed.
 - **Observations:** none
 
 ### SI-03.7 — Autorizar streaming e download por URL assinada

@@ -2,7 +2,9 @@ import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  GetObjectCommand,
   HeadObjectCommand,
+  PutObjectCommand,
   S3Client,
   UploadPartCommand,
   type CompletedPart,
@@ -10,6 +12,9 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject, Injectable } from '@nestjs/common';
 import { type ConfigType } from '@nestjs/config';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import storageConfig from '../../config/storage.config';
 
 export const MAX_VIDEO_SIZE = 10 * 1024 * 1024 * 1024;
@@ -102,5 +107,32 @@ export class VideoStorageService {
       }
       throw error;
     }
+  }
+
+  async downloadObjectToFile(key: string, destinationPath: string): Promise<void> {
+    const response = await this.s3.send(new GetObjectCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+    }));
+    if (!response.Body) throw new Error('Storage returned an empty object body');
+    await pipeline(
+      response.Body as NodeJS.ReadableStream,
+      createWriteStream(destinationPath, { flags: 'w' }),
+    );
+  }
+
+  async uploadFileAsObject(
+    key: string,
+    sourcePath: string,
+    contentType: string,
+  ): Promise<void> {
+    const file = await stat(sourcePath);
+    await this.s3.send(new PutObjectCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+      Body: createReadStream(sourcePath),
+      ContentLength: file.size,
+      ContentType: contentType,
+    }));
   }
 }

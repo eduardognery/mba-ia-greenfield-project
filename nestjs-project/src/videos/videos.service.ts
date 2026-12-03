@@ -236,6 +236,7 @@ export class VideosService {
         if (video.owner_id !== ownerId) throw new VideoForbiddenException();
         if (video.status !== VideoStatus.FAILED) throw new VideoNotRetryableException();
         video.status = VideoStatus.QUEUED;
+        video.failure_reason = null;
         const saved = await repository.save(video);
         await this.createOrResetProcessingOutbox(manager, saved);
         return saved;
@@ -296,6 +297,7 @@ export class VideosService {
       }
 
       video.status = nextStatus;
+      if (nextStatus === VideoStatus.QUEUED) video.failure_reason = null;
       const savedVideo = await videoRepository.save(video);
 
       if (nextStatus === VideoStatus.QUEUED) {

@@ -94,6 +94,11 @@ services:
       - .:/home/node/app
       - node_modules:/home/node/app/node_modules
     environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USERNAME: ${DB_USERNAME:-streamtube}
+      DB_PASSWORD: ${DB_PASSWORD:-streamtube}
+      DB_NAME: ${DB_NAME:-streamtube}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
@@ -102,6 +107,8 @@ services:
       STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-streamtube}
       STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-streamtube-minio-local}
       VIDEO_WORKER_CONCURRENCY: ${VIDEO_WORKER_CONCURRENCY:-1}
+      VIDEO_PROCESSING_TIMEOUT_MS: ${VIDEO_PROCESSING_TIMEOUT_MS:-600000}
+      VIDEO_PROCESSING_LOCK_DURATION_MS: ${VIDEO_PROCESSING_LOCK_DURATION_MS:-660000}
       FFMPEG_PATH: ${FFMPEG_PATH:-/usr/bin/ffmpeg}
       FFPROBE_PATH: ${FFPROBE_PATH:-/usr/bin/ffprobe}
     depends_on:

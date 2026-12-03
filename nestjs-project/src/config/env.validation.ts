@@ -37,7 +37,17 @@ export const mediaEnvValidationSchema = Joi.object({
 
 export const workerEnvValidationSchema = mediaEnvValidationSchema.concat(
   Joi.object({
+    DB_HOST: Joi.string().hostname().default('db'),
+    DB_PORT: Joi.number().port().default(5432),
+    DB_USERNAME: Joi.string().required(),
+    DB_PASSWORD: Joi.string().required(),
+    DB_NAME: Joi.string().required(),
     VIDEO_WORKER_CONCURRENCY: Joi.number().integer().min(1).default(1),
+    VIDEO_PROCESSING_TIMEOUT_MS: Joi.number().integer().min(1000).default(600000),
+    VIDEO_PROCESSING_LOCK_DURATION_MS: Joi.number()
+      .integer()
+      .min(Joi.ref('VIDEO_PROCESSING_TIMEOUT_MS'))
+      .default(660000),
     FFMPEG_PATH: Joi.string().trim().min(1).required(),
     FFPROBE_PATH: Joi.string().trim().min(1).required(),
   }),

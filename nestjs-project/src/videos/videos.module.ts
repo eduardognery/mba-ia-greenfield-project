@@ -5,6 +5,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import queueConfig from '../config/queue.config';
 import { VideoProcessingOutbox } from './entities/video-processing-outbox.entity';
 import { Video } from './entities/video.entity';
+import { VideoProcessingPublisher } from './processing/video-processing-publisher';
+import { VIDEO_PROCESSING_QUEUE } from './processing/video-processing.events';
 import { StorageModule } from './storage.module';
 import { VideosController } from './videos.controller';
 import { VideosService } from './videos.service';
@@ -24,10 +26,10 @@ import { VideosService } from './videos.service';
         },
       }),
     }),
-    BullModule.registerQueue({ name: 'video-processing' }),
+    BullModule.registerQueue({ name: VIDEO_PROCESSING_QUEUE }),
   ],
   controllers: [VideosController],
-  providers: [VideosService],
+  providers: [VideosService, VideoProcessingPublisher],
   exports: [VideosService],
 })
 export class VideosModule {}
