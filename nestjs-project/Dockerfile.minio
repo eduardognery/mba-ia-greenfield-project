@@ -1,0 +1,5 @@
+FROM busybox:1.37.0 AS healthcheck
+
+FROM cgr.dev/chainguard/minio:latest
+
+COPY --from=healthcheck /bin/busybox /usr/bin/busybox

@@ -1,0 +1,12 @@
+FROM node:25.6.0-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /home/node/app
+
+USER node
+
+# The worker bootstrap is added with the queue integration SI.
+CMD ["tail", "-f", "/dev/null"]
