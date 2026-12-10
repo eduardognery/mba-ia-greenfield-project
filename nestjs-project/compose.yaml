@@ -96,7 +96,6 @@ services:
     working_dir: /home/node/app
     volumes:
       - .:/home/node/app
-      - node_modules:/home/node/app/node_modules
     environment:
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-5432}
